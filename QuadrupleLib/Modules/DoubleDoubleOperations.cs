@@ -32,7 +32,7 @@ public partial struct Float128<TAccelerator>
     // 1/ln 10 = Hi + Lo, relative error below 2^-228 against a 110-digit reference. Used by Log10.
     private static readonly Float128<TAccelerator> _invLn10Hi = new(new UInt128(0x3FFDBCB7B1526E50UL, 0xE32A6AB7555F5A68UL));
     private static readonly Float128<TAccelerator> _invLn10Lo = new(new UInt128(0xBF8B1E6E08E5CFEDUL, 0xD1B2EFEE2E0695D8UL));
-    // pi = Hi + Lo, relative error below 2^-229 against a 110-digit reference. Used by DDAtan, Atan2, and PiTimes. Hi is pi rounded to binary128.
+    // pi = Hi + Lo, relative error below 2^-229 against a 110-digit reference. Used by DDAtan, Atan2, PiTimes, and SinCosPi. Hi is pi rounded to binary128.
     private static readonly Float128<TAccelerator> _piHi = new(new UInt128(0x4000921FB54442D1UL, 0x8469898CC51701B8UL));
     private static readonly Float128<TAccelerator> _piLo = new(new UInt128(0x3F8DCD129024E088UL, 0xA67CC74020BBEA64UL));
 
@@ -172,6 +172,8 @@ public partial struct Float128<TAccelerator>
 
     private const int EXP_SERIES_TERMS = 27;
 
+    private const int TRIG_SERIES_TERMS = 17;
+
     private const int ODD_SERIES_TERMS = 26;
 
     // 1/(2n+1) for n = 0 .. ODD_SERIES_TERMS, built on first use
@@ -203,7 +205,8 @@ public partial struct Float128<TAccelerator>
         return s;
     }
 
-    // 1/k!, for k = 0 .. EXP_SERIES_TERMS, built on first use.
+    // 1/k!, for k = 0 .. 2 * TRIG_SERIES_TERMS - 1, built on first use. DDExpSmall also reads index EXP_SERIES_TERMS,
+    // so 2 * TRIG_SERIES_TERMS must stay greater than EXP_SERIES_TERMS.
     private static readonly Lazy<(Float128<TAccelerator> Hi, Float128<TAccelerator> Lo)[]> _inverseFactorials =
         new Lazy<(Float128<TAccelerator> Hi, Float128<TAccelerator> Lo)[]>(BuildInverseFactorials);
 
@@ -211,13 +214,40 @@ public partial struct Float128<TAccelerator>
 
     private static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo)[] BuildInverseFactorials()
     {
-        (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo)[] table = new (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo)[EXP_SERIES_TERMS + 1];
+        (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo)[] table = new (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo)[2 * TRIG_SERIES_TERMS];
         table[0] = (One, Zero);
         for (int n = 1; n < table.Length; n++)
         {
             table[n] = DDDiv(table[n - 1], (n, Zero));
         }
         return table;
+    }
+
+    // sin(phi) and cos(phi) for |phi| <= pi / 4 (see SinCosPi), Horner form over 1/k!. The series are cut after
+    // 17 terms; the consecutive term ratio is at most (pi / 4)^2 / 6 < 0.103, so the omitted tails are below the
+    // first omitted terms, (pi / 4)^34 / 35! and (pi / 4)^34 / 34!, both below 2^-130.
+    private static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDSinSmall((Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) phi)
+    {
+        (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo)[] inverse = InverseFactorials;
+        (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) negSquare = DDNegate(DDMul(phi, phi));
+        (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) s = inverse[2 * TRIG_SERIES_TERMS - 1];
+        for (int n = TRIG_SERIES_TERMS - 2; n >= 0; n--)
+        {
+            s = DDAdd(inverse[2 * n + 1], DDMul(negSquare, s));
+        }
+        return DDMul(phi, s);
+    }
+
+    private static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDCosSmall((Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) phi)
+    {
+        (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo)[] inverse = InverseFactorials;
+        (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) negSquare = DDNegate(DDMul(phi, phi));
+        (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) s = inverse[2 * TRIG_SERIES_TERMS - 2];
+        for (int n = TRIG_SERIES_TERMS - 2; n >= 0; n--)
+        {
+            s = DDAdd(inverse[2 * n], DDMul(negSquare, s));
+        }
+        return s;
     }
 
     // 2^w, unchecked. |w - round(w)| <= 1/2, so r = f ln 2 satisfies |r| <= ln 2 / 2 for DDExpSmall.

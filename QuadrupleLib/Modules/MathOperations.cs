@@ -24,65 +24,6 @@ public partial struct Float128<TAccelerator>
 {
     #region Public API (trig functions)
 
-    private const int SINCOS_ITER_COUNT = 48;
-
-    private static readonly Float128<TAccelerator>[] _thetaTable;
-
-    private static readonly Float128<TAccelerator> _invK_n;
-
-    private static Float128<TAccelerator> AtanPow2(int k)
-    {
-        Float128<TAccelerator> x_n = One;
-        if (k == 0) return QuarterPi;
-        for (int n = 0; n < 25; n++)
-        {
-            x_n = ScaleB(
-                FusedMultiplyAdd(x_n * x_n,
-                    FusedMultiplyAdd(x_n,
-                        FusedMultiplyAdd(x_n,
-                            FusedMultiplyAdd(x_n,
-                                FusedMultiplyAdd(x_n,
-                                    FusedMultiplyAdd(x_n,
-                                        FusedMultiplyAdd(x_n,
-                                            FusedMultiplyAdd(x_n,
-                                                FusedMultiplyAdd(x_n,
-                                                    FusedMultiplyAdd(x_n,
-                                                        FusedMultiplyAdd(x_n,
-                                                            FusedMultiplyAdd(x_n,
-                                                                FusedMultiplyAdd(x_n,
-                                                                    FusedMultiplyAdd(x_n,
-                                                                        FusedMultiplyAdd(x_n,
-                                                                            9 - ScaleB(x_n, k),
-                                                                        ScaleB(One, k + 7)),
-                                                                    -1008),
-                                                                ScaleB(-273, k + 5)),
-                                                            58464),
-                                                        ScaleB(1449, k + 8)),
-                                                    -2056320),
-                                                ScaleB(-315, k + 15)),
-                                            46448640),
-                                        ScaleB(2835, k + 16)),
-                                    -650280960),
-                                -ScaleB(59535, k + 15)),
-                            4877107200),
-                        ScaleB(297675, k + 15)),
-                    -14631321600),
-                14631321600),
-            -k - 14) / 893025;
-        }
-        return x_n;
-    }
-
-    private static Float128<TAccelerator> ComputeInverseK(int n)
-    {
-        Float128<TAccelerator> K_i = One;
-        for (int i = 0; i < n; i++)
-        {
-            K_i = FusedMultiplyAdd(K_i, ScaleB(One, i * -2), K_i);
-        }
-        return Sqrt(K_i);
-    }
-
     public static Float128<TAccelerator> Hypot(Float128<TAccelerator> x, Float128<TAccelerator> y)
     {
         Float128<TAccelerator> ax = Abs(x);
@@ -128,8 +69,7 @@ public partial struct Float128<TAccelerator>
 
     public static (Float128<TAccelerator> Sin, Float128<TAccelerator> Cos) SinCos(Float128<TAccelerator> alpha)
     {
-        if (IsNaN(alpha) || IsInfinity(alpha) || 
-            alpha.Exponent >= 112)
+        if (IsNaN(alpha) || IsInfinity(alpha))
         {
             return (_qNaN, _qNaN);
         }
@@ -137,51 +77,234 @@ public partial struct Float128<TAccelerator>
         {
             return (alpha, One);
         }
-
-        Float128<TAccelerator> x = One, y = CopySign(Zero, alpha);
-        Float128<TAccelerator> phi = Ieee754Remainder(alpha, Tau);
-
-        // The remainder lies in [-Pi, Pi] and Tau == 4 * HalfPi exactly, so one quarter turn brings phi into [-HalfPi, HalfPi]
-        if (phi > HalfPi)
+        else if (Abs(alpha) < QuarterPi)
         {
-            phi -= HalfPi;
-            (x, y) = (-y, x);
+            return SinCosSmall(alpha);
         }
-        else if (phi < -HalfPi)
+        else
         {
-            phi += HalfPi;
-            (x, y) = (y, -x);
+            return SinCosReduced(alpha);
         }
+    }
 
-        if (phi == Zero)
+    // The Taylor kernel for |alpha| < pi / 4, where the argument needs no reduction. The input is a single
+    // binary128, so it is the Hi part of the double-double; the series runs in double-double and rounds once.
+    private static (Float128<TAccelerator> Sin, Float128<TAccelerator> Cos) SinCosSmall(Float128<TAccelerator> alpha)
+    {
+        (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) phi = (alpha, Zero);
+        (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) s = DDSinSmall(phi);
+        (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) c = DDCosSmall(phi);
+        return (s.Hi + s.Lo, c.Hi + c.Lo);
+    }
+
+    // Larger arguments: reduce by pi / 2 with Payne-Hanek, then the double-double Taylor kernels.
+    private static (Float128<TAccelerator> Sin, Float128<TAccelerator> Cos) SinCosReduced(Float128<TAccelerator> alpha)
+    {
+        (int Quadrant, (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) Remainder) reduced = ReduceHalfPi(alpha);
+        (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) s = DDSinSmall(reduced.Remainder);
+        (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) c = DDCosSmall(reduced.Remainder);
+
+        // rotate by the quadrant: sin(x) = sin(quadrant * pi / 2 + phi)
+        Float128<TAccelerator> sin, cos;
+        switch (reduced.Quadrant)
         {
-            return (y, x);
+            case 1:
+                (sin, cos) = (c.Hi + c.Lo, -s.Hi - s.Lo);
+                break;
+            case 2:
+                (sin, cos) = (-s.Hi - s.Lo, -c.Hi - c.Lo);
+                break;
+            case 3:
+                (sin, cos) = (-c.Hi - c.Lo, s.Hi + s.Lo);
+                break;
+            default:
+                (sin, cos) = (s.Hi + s.Lo, c.Hi + c.Lo);
+                break;
         }
 
-        Float128<TAccelerator> sigma, sigma_neg, theta = Zero;
-        for (int i = 0; i < SINCOS_ITER_COUNT; i++)
+        return (sin, cos);
+    }
+
+    // Number of fraction bits kept by the Payne-Hanek reduction. Far more than the double-double needs; the surplus
+    // bounds the error from the dropped low words of the significand * table product.
+    private const int REDUCTION_FRACTION_BITS = 512;
+
+    // Reduces x by pi / 2 for |x| >= pi / 4 (the only range SinCosReduced feeds it). The table holds the first
+    // TwoOverPi.Bits bits of 2 / pi. For x = m * 2^(e - 112) with m the 113-bit significand, x * 2 / pi =
+    // m * T * 2^(e - 112 - N), where T is the table integer and N = TwoOverPi.Bits. The words of m * T are formed
+    // exactly with UInt256 arithmetic, starting from a word low enough that the dropped words sum to less than 2^low
+    // (so they cannot carry into the kept bits), and REDUCTION_FRACTION_BITS bits below the binary point are kept.
+    // Returns quadrant = round(x * 2 / pi) mod 4 and remainder = x - quadrant * pi / 2 as a double-double,
+    // |remainder| <= pi / 4.
+    private static (int Quadrant, (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) Remainder) ReduceHalfPi(Float128<TAccelerator> x)
+    {
+        UInt128 m = x.Significand;
+        int q = TwoOverPi.Bits - (x.Exponent - 112);      // binary point of m * T
+        int low = q - REDUCTION_FRACTION_BITS;            // lowest kept bit of m * T
+        int first = Math.Max(0, (low - 113) / 64);       // words below first sum to less than 2^low
+        int last = (q + 1) / 64;                         // word holding bit q + 1, the top kept bit
+
+        // three windows over bits [low, low + 768): w0 and w1 hold the fraction, w2 holds bits q and q + 1
+        UInt256 w0 = UInt256.Zero, w1 = UInt256.Zero, w2 = UInt256.Zero;
+        UInt128 carry = UInt128.Zero;
+        for (int k = first; k <= last; k++)
         {
-            if (theta > phi)
-            {
-                (sigma, sigma_neg) = (NegativeOne, One);
-            }
-            else
-            {
-                (sigma, sigma_neg) = (One, NegativeOne);
-            }
+            ulong t = k < TwoOverPi.Words.Length ? TwoOverPi.Words[k] : 0UL;
+            BigMul256 product = BigMul256.Multiply2x2<TAccelerator>(m, t);
+            UInt256 value = ((UInt256)(((UInt128)product._3 << 64) | product._2) << 128)
+                | (UInt256)(((UInt128)product._1 << 64) | product._0);
+            value += carry;
+            ulong word = (ulong)value;
+            carry = (UInt128)(value >> 64);
 
-            (x, y) = (FusedMultiplyAdd(y, ScaleB(sigma_neg, -i), x), FusedMultiplyAdd(x, ScaleB(sigma, -i), y));
-            theta += sigma * _thetaTable[i];
+            int offset = 64 * k - low;
+            w0 |= DepositWord(offset, word);
+            w1 |= DepositWord(offset - 256, word);
+            w2 |= DepositWord(offset - 512, word);
         }
 
-        return (y / _invK_n, x / _invK_n);
+        int quadrant = (int)((ulong)w2 & 3UL);
+        bool roundUp = (w1 >> 255) != UInt256.Zero;           // the fraction is at least one half
+        (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) fraction;
+        if (roundUp)
+        {
+            // the signed fraction is fraction - 1 = -(2^512 - fraction)
+            (w1, w0) = Negate512(w1, w0);
+            quadrant = (quadrant + 1) & 3;
+            fraction = DDNegate(FractionToDD(w1, w0));
+        }
+        else
+        {
+            fraction = FractionToDD(w1, w0);
+        }
+
+        (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) remainder = DDMul(fraction, (ScaleB(_piHi, -1), ScaleB(_piLo, -1)));
+
+        // reduce the magnitude, then apply the sign of x
+        if (x.RawSignBit)
+        {
+            return ((4 - quadrant) & 3, DDNegate(remainder));
+        }
+        return (quadrant, remainder);
+    }
+
+    // the word at a bit offset relative to a window's base, restricted to that window's 256 bits
+    private static UInt256 DepositWord(int offset, ulong word)
+    {
+        if (offset >= 256 || offset <= -64)
+        {
+            return UInt256.Zero;
+        }
+        return offset >= 0 ? (UInt256)word << offset : (UInt256)(word >> -offset);
+    }
+
+    // (hi:lo) * 2^-512 as a double-double, for a 512-bit unsigned value hi:lo.
+    //
+    // The Payne-Hanek reduction feeds this only for |x| >= pi/4, where the kept fraction is
+    // |f| = dist(x * 2/pi, Z). x is a 113-bit significand, so distinct x near k*pi/2 differ by at
+    // least the grid spacing 2^(e-112), and x -> x*2/pi is Lipschitz (constant 2/pi); hence
+    // |f| >= ~2^-113 and hi:lo = |f| * 2^512 >= 2^399. The leading bit therefore always sits in
+    // hi._hi, so the two 113-bit windows below are well-formed without any clamping.
+    private static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) FractionToDD(UInt256 hi, UInt256 lo)
+    {
+        int lead = 511 - (int)UInt128.LeadingZeroCount(hi._hi);   // in [384, 511]; the leading bit of hi:lo
+        int shift = lead - 112;                                    // in [272, 399]
+        int shiftNext = lead - 225;                                // in [159, 286]
+        // the leading 113 bits, then the next 113 bits; the rest is below the precision of a double-double
+        Float128<TAccelerator> top = ScaleB((Float128<TAccelerator>)BitsAt(hi, lo, shift, 113), shift - 512);
+        Float128<TAccelerator> next = ScaleB((Float128<TAccelerator>)BitsAt(hi, lo, shiftNext, 113), shiftNext - 512);
+        return DDQuickTwoSum(top, next);
+    }
+
+    // bits [shift, shift + width) of hi:lo, for width <= 113
+    private static UInt128 BitsAt(UInt256 hi, UInt256 lo, int shift, int width)
+    {
+        UInt256 part = shift >= 256 ? hi >> (shift - 256) : (lo >> shift) | (hi << (256 - shift));
+        UInt256 mask = (UInt256.One << width) - UInt256.One;
+        return (UInt128)(part & mask);
+    }
+
+    // 2^512 - (hi:lo), the two's complement of the 512-bit window hi:lo. Exposed so the unit test can
+    // exercise the borrow-into-hi path (lo == 0), which no real reduction input reaches.
+    internal static (UInt256 Hi, UInt256 Lo) Negate512(UInt256 hi, UInt256 lo)
+    {
+        UInt256 borrow = lo == UInt256.Zero ? UInt256.One : UInt256.Zero;
+        return (~hi + borrow, ~lo + UInt256.One);
     }
 
     public static (Float128<TAccelerator> SinPi, Float128<TAccelerator> CosPi) SinCosPi(Float128<TAccelerator> x)
     {
-        // x * Pi reaches 2^112 near |x| = 1.65E+33, where SinCos returns NaN. Exact reduction modulo 2 is
-        // deferred to the follow-up that adds the CoRDiC kernel (BREAKING_CHANGES §6).
-        return SinCos(x * Pi);
+        if (IsNaN(x) || IsInfinity(x))
+        {
+            return (_qNaN, _qNaN);
+        }
+        else if (IsZero(x))
+        {
+            return (x, One);
+        }
+
+        // sin(pi x) and cos(pi x) have period 2 in x, so reduce exactly modulo 2: r lies in [-1, 1].
+        Float128<TAccelerator> r = Ieee754Remainder(x, 2);
+
+        // n = round(2r) in {-2, -1, 0, 1, 2}, ties to even. 2r - n is exact (Sterbenz) and lies in [-1/2, 1/2],
+        // so phi = (pi / 2) * (2r - n) lies in [-pi / 4, pi / 4] for the kernels.
+        Float128<TAccelerator> twoR = r + r;
+        int n;
+        if (twoR >= 1.5)
+        {
+            n = 2;
+        }
+        else if (twoR > 0.5)
+        {
+            n = 1;
+        }
+        else if (twoR >= -0.5)
+        {
+            n = 0;
+        }
+        else if (twoR > -1.5)
+        {
+            n = -1;
+        }
+        else
+        {
+            n = -2;
+        }
+
+        (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) phi = DDMul((twoR - n, Zero), (ScaleB(_piHi, -1), ScaleB(_piLo, -1)));
+        (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) s = DDSinSmall(phi);
+        (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) c = DDCosSmall(phi);
+
+        // rotate by n quarter turns: sin(pi x) = sin(n pi / 2 + phi)
+        Float128<TAccelerator> sin, cos;
+        switch (n)
+        {
+            case 1:
+                (sin, cos) = (c.Hi + c.Lo, -s.Hi - s.Lo);
+                break;
+            case 2:
+            case -2:
+                (sin, cos) = (-s.Hi - s.Lo, -c.Hi - c.Lo);
+                break;
+            case -1:
+                (sin, cos) = (-c.Hi - c.Lo, s.Hi + s.Lo);
+                break;
+            default:
+                (sin, cos) = (s.Hi + s.Lo, c.Hi + c.Lo);
+                break;
+        }
+
+        if (IsZero(sin))
+        {
+            // sinpi is odd: sinpi(+-1) = +-0, sinpi(+-2) = +-0
+            sin = CopySign(Zero, x);
+        }
+        if (IsZero(cos))
+        {
+            // cospi is even: cospi(+-1/2) = +0
+            cos = Zero;
+        }
+        return (sin, cos);
     }
 
     public static Float128<TAccelerator> Asin(Float128<TAccelerator> x)

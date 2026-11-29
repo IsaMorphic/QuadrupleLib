@@ -35,11 +35,6 @@ public partial struct Float128<TAccelerator> :
             pow10 *= 10;
         }
         _pow10Table = pow10List.ToArray();
-
-        // CoRDiC implementation
-        _thetaTable = Enumerable.Range(0, SINCOS_ITER_COUNT)
-            .Select(AtanPow2).ToArray();
-        _invK_n = ComputeInverseK(SINCOS_ITER_COUNT);
     }
 
     public static implicit operator Float128(Float128<TAccelerator> x)

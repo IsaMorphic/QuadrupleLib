@@ -18,6 +18,7 @@
 
 using QuadrupleLib.Accelerators;
 using QuadrupleLib.Tests.Assertions.Types;
+using QuadrupleLib.Utilities;
 using Xunit;
 
 namespace QuadrupleLib.Tests.Math
@@ -35,7 +36,7 @@ namespace QuadrupleLib.Tests.Math
         }
 
         [Fact]
-        public void ComputeTableCoRDiC()
+        public void ComputeTable()
         {
             _outputHelper.WriteLine($"{new string(' ', 2)}x{new string(' ', 36)}sin(x){new string(' ', 36)}cos(x)");
             for (int i = 0; i <= 360; i += 15)
@@ -56,7 +57,7 @@ namespace QuadrupleLib.Tests.Math
         [InlineData(-315)]
         [InlineData(-330)]
         [InlineData(-345)]
-        public void IsFirstQuadrantCoRDiC(double thetaDeg)
+        public void IsFirstQuadrant(double thetaDeg)
         {
             (Float128<TAccelerator> y, Float128<TAccelerator> x) = Float128<TAccelerator>.SinCos(thetaDeg * Float128<TAccelerator>.Pi / 180);
             Assert.True(y > Float128<TAccelerator>.Zero && x > Float128<TAccelerator>.Zero);
@@ -73,7 +74,7 @@ namespace QuadrupleLib.Tests.Math
         [InlineData(-225)]
         [InlineData(-240)]
         [InlineData(-255)]
-        public void IsSecondQuadrantCoRDiC(double thetaDeg)
+        public void IsSecondQuadrant(double thetaDeg)
         {
             (Float128<TAccelerator> y, Float128<TAccelerator> x) = Float128<TAccelerator>.SinCos(thetaDeg * Float128<TAccelerator>.Pi / 180);
             Assert.True(y > Float128<TAccelerator>.Zero && x < Float128<TAccelerator>.Zero);
@@ -90,7 +91,7 @@ namespace QuadrupleLib.Tests.Math
         [InlineData(-135)]
         [InlineData(-150)]
         [InlineData(-165)]
-        public void IsThirdQuadrantCoRDiC(double thetaDeg)
+        public void IsThirdQuadrant(double thetaDeg)
         {
             (Float128<TAccelerator> y, Float128<TAccelerator> x) = Float128<TAccelerator>.SinCos(thetaDeg * Float128<TAccelerator>.Pi / 180);
             Assert.True(y < Float128<TAccelerator>.Zero && x < Float128<TAccelerator>.Zero);
@@ -107,7 +108,7 @@ namespace QuadrupleLib.Tests.Math
         [InlineData(-45)]
         [InlineData(-60)]
         [InlineData(-75)]
-        public void IsFourthQuadrantCoRDiC(double thetaDeg)
+        public void IsFourthQuadrant(double thetaDeg)
         {
             (Float128<TAccelerator> y, Float128<TAccelerator> x) = Float128<TAccelerator>.SinCos(thetaDeg * Float128<TAccelerator>.Pi / 180);
             Assert.True(y < Float128<TAccelerator>.Zero && x > Float128<TAccelerator>.Zero);
@@ -163,7 +164,7 @@ namespace QuadrupleLib.Tests.Math
         [InlineData(-60)]
         [InlineData(-75)]
         [InlineData(-90)]
-        public void IsSinEqualCoRDiC(double thetaDeg)
+        public void IsSinEqualSinCos(double thetaDeg)
         {
             (Float128<TAccelerator> sinA, _) = Float128<TAccelerator>.SinCos(thetaDeg * Float128<TAccelerator>.Pi / 180);
             Float128<TAccelerator> sinB = Float128<TAccelerator>.Sin(thetaDeg * Float128<TAccelerator>.Pi / 180);
@@ -220,7 +221,7 @@ namespace QuadrupleLib.Tests.Math
         [InlineData(-60)]
         [InlineData(-75)]
         [InlineData(-90)]
-        public void IsCosEqualCoRDiC(double thetaDeg)
+        public void IsCosEqualSinCos(double thetaDeg)
         {
             (_, Float128<TAccelerator> cosA) = Float128<TAccelerator>.SinCos(thetaDeg * Float128<TAccelerator>.Pi / 180);
             Float128<TAccelerator> cosB = Float128<TAccelerator>.Cos(thetaDeg * Float128<TAccelerator>.Pi / 180);
@@ -277,7 +278,7 @@ namespace QuadrupleLib.Tests.Math
         [InlineData(-60)]
         [InlineData(-75)]
         [InlineData(-90)]
-        public void IsTanEqualCoRDiC(double thetaDeg)
+        public void IsTanEqualSinCos(double thetaDeg)
         {
             (Float128<TAccelerator> sin, Float128<TAccelerator> cos) = Float128<TAccelerator>.SinCos(thetaDeg * Float128<TAccelerator>.Pi / 180);
             Float128<TAccelerator> tan = Float128<TAccelerator>.Tan(thetaDeg * Float128<TAccelerator>.Pi / 180);
@@ -334,7 +335,7 @@ namespace QuadrupleLib.Tests.Math
         [InlineData(-60)]
         [InlineData(-75)]
         [InlineData(-90)]
-        public void IsSinPiEqualCoRDiC(double thetaDeg)
+        public void IsSinPiEqualSinCosPi(double thetaDeg)
         {
             (Float128<TAccelerator> sinPiA, _) = Float128<TAccelerator>.SinCosPi(thetaDeg / 180);
             Float128<TAccelerator> sinPiB = Float128<TAccelerator>.SinPi(thetaDeg / 180);
@@ -391,7 +392,7 @@ namespace QuadrupleLib.Tests.Math
         [InlineData(-60)]
         [InlineData(-75)]
         [InlineData(-90)]
-        public void IsCosPiEqualCoRDiC(double thetaDeg)
+        public void IsCosPiEqualSinCosPi(double thetaDeg)
         {
             (_, Float128<TAccelerator> cosPiA) = Float128<TAccelerator>.SinCosPi(thetaDeg / 180);
             Float128<TAccelerator> cosPiB = Float128<TAccelerator>.CosPi(thetaDeg / 180);
@@ -448,7 +449,7 @@ namespace QuadrupleLib.Tests.Math
         [InlineData(-60)]
         [InlineData(-75)]
         [InlineData(-90)]
-        public void IsTanPiEqualCoRDiC(double thetaDeg)
+        public void IsTanPiEqualSinCosPi(double thetaDeg)
         {
             (Float128<TAccelerator> sinPi, Float128<TAccelerator> cosPi) = Float128<TAccelerator>.SinCosPi(thetaDeg / 180);
             Float128<TAccelerator> tanPi = Float128<TAccelerator>.TanPi(thetaDeg / 180);
@@ -505,11 +506,17 @@ namespace QuadrupleLib.Tests.Math
         [InlineData(-60)]
         [InlineData(-75)]
         [InlineData(-90)]
-        public void IsSinCosPiEqualToSinCosCoRDiC(double thetaDeg)
+        public void IsSinCosPiAgreesWithSinCos(double thetaDeg)
         {
-            var pairA = Float128<TAccelerator>.SinCos(thetaDeg / 180 * Float128<TAccelerator>.Pi);
-            var pairB = Float128<TAccelerator>.SinCosPi(thetaDeg / 180);
-            Assert.Equal(pairA, pairB);
+            // The pi group reduces exactly modulo 2 and the radians path reduces by pi / 2; both then evaluate the
+            // same double-double Taylor kernel. The reductions differ, so the two implementations agree to well
+            // within 1E-9, but not bit for bit.
+            (Float128<TAccelerator> sinA, Float128<TAccelerator> cosA) = Float128<TAccelerator>.SinCos(thetaDeg / 180 * Float128<TAccelerator>.Pi);
+            (Float128<TAccelerator> sinB, Float128<TAccelerator> cosB) = Float128<TAccelerator>.SinCosPi(thetaDeg / 180);
+            Float128<TAccelerator> tolerance = Float128<TAccelerator>.Parse("1E-9");
+
+            Assert.True(Float128<TAccelerator>.Abs(sinA - sinB) <= tolerance);
+            Assert.True(Float128<TAccelerator>.Abs(cosA - cosB) <= tolerance);
         }
 
         [Fact]
@@ -711,45 +718,27 @@ namespace QuadrupleLib.Tests.Math
         }
 
         [Fact]
-        public void SinOfArgumentAtLimitIsNaN()
+        public void SinPiOfNaNIsNaN()
         {
-            // BREAKING_CHANGES.md §2: finite |x| >= 2^112 returns Float128.NaN, with the sign bit clear
-            Float128<TAccelerator> result = Float128<TAccelerator>.Sin(Float128<TAccelerator>.ScaleB(Float128<TAccelerator>.One, 112));
-
-            Assert.True(Float128<TAccelerator>.IsNaN(result));
-            Assert.False(RawStorage<TAccelerator>.IsSignSet(result));
+            Assert.True(Float128<TAccelerator>.IsNaN(Float128<TAccelerator>.SinPi(Float128<TAccelerator>.NaN)));
         }
 
         [Fact]
-        public void CosOfArgumentAtLimitIsNaN()
+        public void CosPiOfNaNIsNaN()
         {
-            Float128<TAccelerator> result = Float128<TAccelerator>.Cos(Float128<TAccelerator>.ScaleB(Float128<TAccelerator>.One, 112));
-
-            Assert.True(Float128<TAccelerator>.IsNaN(result));
-            Assert.False(RawStorage<TAccelerator>.IsSignSet(result));
+            Assert.True(Float128<TAccelerator>.IsNaN(Float128<TAccelerator>.CosPi(Float128<TAccelerator>.NaN)));
         }
 
         [Fact]
-        public void TanOfArgumentAtLimitIsNaN()
+        public void TanPiOfNaNIsNaN()
         {
-            Float128<TAccelerator> result = Float128<TAccelerator>.Tan(Float128<TAccelerator>.ScaleB(Float128<TAccelerator>.One, 112));
-
-            Assert.True(Float128<TAccelerator>.IsNaN(result));
-            Assert.False(RawStorage<TAccelerator>.IsSignSet(result));
+            Assert.True(Float128<TAccelerator>.IsNaN(Float128<TAccelerator>.TanPi(Float128<TAccelerator>.NaN)));
         }
 
         [Fact]
-        public void SinCosOfArgumentAtLimitIsNaN()
+        public void SinCosPiOfNaNIsNaN()
         {
-            Float128<TAccelerator> limit = Float128<TAccelerator>.ScaleB(Float128<TAccelerator>.One, 112);
-            (Float128<TAccelerator> sin, Float128<TAccelerator> cos) = Float128<TAccelerator>.SinCos(limit);
-
-            Assert.True(Float128<TAccelerator>.IsNaN(sin));
-            Assert.False(RawStorage<TAccelerator>.IsSignSet(sin));
-            Assert.True(Float128<TAccelerator>.IsNaN(cos));
-            Assert.False(RawStorage<TAccelerator>.IsSignSet(cos));
-
-            (sin, cos) = Float128<TAccelerator>.SinCos(-limit);
+            (Float128<TAccelerator> sin, Float128<TAccelerator> cos) = Float128<TAccelerator>.SinCosPi(Float128<TAccelerator>.NaN);
 
             Assert.True(Float128<TAccelerator>.IsNaN(sin));
             Assert.False(RawStorage<TAccelerator>.IsSignSet(sin));
@@ -758,42 +747,170 @@ namespace QuadrupleLib.Tests.Math
         }
 
         [Fact]
-        public void SinPiOfArgumentAtPiLimitIsNaN()
+        public void SinPiOfPositiveInfinityIsNaN()
         {
-            // x * Pi reaches 2^112 near 1.65E+33; 2^111 is above it
+            // IEEE 754: sin/cos of an infinity is an invalid operation; this library then returns Float128.NaN, whose sign bit is clear
+            Float128<TAccelerator> result = Float128<TAccelerator>.SinPi(Float128<TAccelerator>.PositiveInfinity);
+            Assert.True(Float128<TAccelerator>.IsNaN(result));
+            Assert.False(RawStorage<TAccelerator>.IsSignSet(result));
+        }
+
+        [Fact]
+        public void CosPiOfPositiveInfinityIsNaN()
+        {
+            Float128<TAccelerator> result = Float128<TAccelerator>.CosPi(Float128<TAccelerator>.PositiveInfinity);
+            Assert.True(Float128<TAccelerator>.IsNaN(result));
+            Assert.False(RawStorage<TAccelerator>.IsSignSet(result));
+        }
+
+        [Fact]
+        public void TanPiOfPositiveInfinityIsNaN()
+        {
+            Float128<TAccelerator> result = Float128<TAccelerator>.TanPi(Float128<TAccelerator>.PositiveInfinity);
+            Assert.True(Float128<TAccelerator>.IsNaN(result));
+            Assert.False(RawStorage<TAccelerator>.IsSignSet(result));
+        }
+
+        [Fact]
+        public void SinCosPiOfPositiveInfinityIsNaN()
+        {
+            (Float128<TAccelerator> sin, Float128<TAccelerator> cos) = Float128<TAccelerator>.SinCosPi(Float128<TAccelerator>.PositiveInfinity);
+
+            Assert.True(Float128<TAccelerator>.IsNaN(sin));
+            Assert.False(RawStorage<TAccelerator>.IsSignSet(sin));
+            Assert.True(Float128<TAccelerator>.IsNaN(cos));
+            Assert.False(RawStorage<TAccelerator>.IsSignSet(cos));
+        }
+
+        [Fact]
+        public void SinPiOfNegativeInfinityIsNaN()
+        {
+            Float128<TAccelerator> result = Float128<TAccelerator>.SinPi(Float128<TAccelerator>.NegativeInfinity);
+            Assert.True(Float128<TAccelerator>.IsNaN(result));
+            Assert.False(RawStorage<TAccelerator>.IsSignSet(result));
+        }
+
+        [Fact]
+        public void CosPiOfNegativeInfinityIsNaN()
+        {
+            Float128<TAccelerator> result = Float128<TAccelerator>.CosPi(Float128<TAccelerator>.NegativeInfinity);
+            Assert.True(Float128<TAccelerator>.IsNaN(result));
+            Assert.False(RawStorage<TAccelerator>.IsSignSet(result));
+        }
+
+        [Fact]
+        public void TanPiOfNegativeInfinityIsNaN()
+        {
+            Float128<TAccelerator> result = Float128<TAccelerator>.TanPi(Float128<TAccelerator>.NegativeInfinity);
+            Assert.True(Float128<TAccelerator>.IsNaN(result));
+            Assert.False(RawStorage<TAccelerator>.IsSignSet(result));
+        }
+
+        [Fact]
+        public void SinCosPiOfNegativeInfinityIsNaN()
+        {
+            (Float128<TAccelerator> sin, Float128<TAccelerator> cos) = Float128<TAccelerator>.SinCosPi(Float128<TAccelerator>.NegativeInfinity);
+
+            Assert.True(Float128<TAccelerator>.IsNaN(sin));
+            Assert.False(RawStorage<TAccelerator>.IsSignSet(sin));
+            Assert.True(Float128<TAccelerator>.IsNaN(cos));
+            Assert.False(RawStorage<TAccelerator>.IsSignSet(cos));
+        }
+
+        [Fact]
+        public void SinOf2To112MatchesReference()
+        {
+            // BREAKING_CHANGES.md §2: finite |x| >= 2^112 now returns a finite, correctly-rounded value
+            // instead of the 0.6.0 library NaN. Reference: independent fixed-point sin/cos (Machin pi).
+            Float128<TAccelerator> arg = Float128<TAccelerator>.ScaleB(Float128<TAccelerator>.One, 112);
+
+            Assert.Equal(RawStorage<TAccelerator>.ParseBits("3FFEF4BCC8700E5D5B0949226CAB82BF"), RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.Sin(arg)));
+            Assert.Equal(RawStorage<TAccelerator>.ParseBits("BFFEF4BCC8700E5D5B0949226CAB82BF"), RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.Sin(-arg)));
+        }
+
+        [Fact]
+        public void CosOf2To112MatchesReference()
+        {
+            Float128<TAccelerator> arg = Float128<TAccelerator>.ScaleB(Float128<TAccelerator>.One, 112);
+
+            Assert.Equal(RawStorage<TAccelerator>.ParseBits("3FFCAB322894D70A4EC06CBF2740004F"), RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.Cos(arg)));
+            Assert.Equal(RawStorage<TAccelerator>.ParseBits("3FFCAB322894D70A4EC06CBF2740004F"), RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.Cos(-arg)));
+        }
+
+        [Fact]
+        public void TanOf2To112MatchesReference()
+        {
+            // Tan divides the separately-rounded sin and cos, so allow one ulp against the reference ratio.
+            Float128<TAccelerator> arg = Float128<TAccelerator>.ScaleB(Float128<TAccelerator>.One, 112);
+
+            AssertX.WithinUlps(RawStorage<TAccelerator>.FromBits(RawStorage<TAccelerator>.ParseBits("40012C11FAD1B6B6AF9B319CEC0EF439")), Float128<TAccelerator>.Tan(arg), 1);
+            AssertX.WithinUlps(RawStorage<TAccelerator>.FromBits(RawStorage<TAccelerator>.ParseBits("C0012C11FAD1B6B6AF9B319CEC0EF439")), Float128<TAccelerator>.Tan(-arg), 1);
+        }
+
+        [Fact]
+        public void SinCosOf2To112MatchesReference()
+        {
+            Float128<TAccelerator> arg = Float128<TAccelerator>.ScaleB(Float128<TAccelerator>.One, 112);
+            (Float128<TAccelerator> sin, Float128<TAccelerator> cos) = Float128<TAccelerator>.SinCos(arg);
+
+            Assert.Equal(RawStorage<TAccelerator>.ParseBits("3FFEF4BCC8700E5D5B0949226CAB82BF"), RawStorage<TAccelerator>.Bits(sin));
+            Assert.Equal(RawStorage<TAccelerator>.ParseBits("3FFCAB322894D70A4EC06CBF2740004F"), RawStorage<TAccelerator>.Bits(cos));
+
+            (sin, cos) = Float128<TAccelerator>.SinCos(-arg);
+
+            Assert.Equal(RawStorage<TAccelerator>.ParseBits("BFFEF4BCC8700E5D5B0949226CAB82BF"), RawStorage<TAccelerator>.Bits(sin));
+            Assert.Equal(RawStorage<TAccelerator>.ParseBits("3FFCAB322894D70A4EC06CBF2740004F"), RawStorage<TAccelerator>.Bits(cos));
+        }
+
+        [Fact]
+        public void SinCosOf2To1935MatchesReference()
+        {
+            // 2^1935 is far beyond the 0.6.0 guard; the Payne-Hanek reduction must keep the result accurate.
+            // Reference: independent Machin pi + Taylor, 55 digits, computed outside the library.
+            Float128<TAccelerator> arg = Float128<TAccelerator>.ScaleB(Float128<TAccelerator>.One, 1935);
+            (Float128<TAccelerator> sin, Float128<TAccelerator> cos) = Float128<TAccelerator>.SinCos(arg);
+
+            AssertX.WithinUlps(Float128<TAccelerator>.Parse("-0.7863324609047525506563410174908094458327600478772266403"), sin, 1);
+            AssertX.WithinUlps(Float128<TAccelerator>.Parse("-0.6178035779497200366498559301006919810470663442805247119"), cos, 1);
+
+            // sin is odd and cos is even, bitwise including the sign of zero
+            (Float128<TAccelerator> sinNeg, Float128<TAccelerator> cosNeg) = Float128<TAccelerator>.SinCos(-arg);
+            Assert.Equal(-sin, sinNeg);
+            Assert.Equal(cos, cosNeg);
+        }
+
+        [Fact]
+        public void SinPiOf2To111IsZero()
+        {
+            // 2^111 is an even integer, so the exact reduction modulo 2 is 0 and sinpi is +0
             Float128<TAccelerator> result = Float128<TAccelerator>.SinPi(Float128<TAccelerator>.ScaleB(Float128<TAccelerator>.One, 111));
 
-            Assert.True(Float128<TAccelerator>.IsNaN(result));
-            Assert.False(RawStorage<TAccelerator>.IsSignSet(result));
+            Assert.Equal(RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.Zero), RawStorage<TAccelerator>.Bits(result));
         }
 
         [Fact]
-        public void CosPiOfArgumentAtPiLimitIsNaN()
+        public void CosPiOf2To111IsOne()
         {
             Float128<TAccelerator> result = Float128<TAccelerator>.CosPi(Float128<TAccelerator>.ScaleB(Float128<TAccelerator>.One, 111));
 
-            Assert.True(Float128<TAccelerator>.IsNaN(result));
-            Assert.False(RawStorage<TAccelerator>.IsSignSet(result));
+            Assert.Equal(RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.One), RawStorage<TAccelerator>.Bits(result));
         }
 
         [Fact]
-        public void TanPiOfArgumentAtPiLimitIsNaN()
+        public void TanPiOf2To111IsZero()
         {
             Float128<TAccelerator> result = Float128<TAccelerator>.TanPi(Float128<TAccelerator>.ScaleB(Float128<TAccelerator>.One, 111));
 
-            Assert.True(Float128<TAccelerator>.IsNaN(result));
-            Assert.False(RawStorage<TAccelerator>.IsSignSet(result));
+            Assert.Equal(RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.Zero), RawStorage<TAccelerator>.Bits(result));
         }
 
         [Fact]
-        public void SinCosPiOfArgumentAtPiLimitIsNaN()
+        public void SinCosPiOf2To111IsZeroAndOne()
         {
             (Float128<TAccelerator> sinPi, Float128<TAccelerator> cosPi) = Float128<TAccelerator>.SinCosPi(Float128<TAccelerator>.ScaleB(Float128<TAccelerator>.One, 111));
 
-            Assert.True(Float128<TAccelerator>.IsNaN(sinPi));
-            Assert.False(RawStorage<TAccelerator>.IsSignSet(sinPi));
-            Assert.True(Float128<TAccelerator>.IsNaN(cosPi));
-            Assert.False(RawStorage<TAccelerator>.IsSignSet(cosPi));
+            Assert.Equal(RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.Zero), RawStorage<TAccelerator>.Bits(sinPi));
+            Assert.Equal(RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.One), RawStorage<TAccelerator>.Bits(cosPi));
         }
 
         [Fact]
@@ -837,27 +954,25 @@ namespace QuadrupleLib.Tests.Math
         [Theory]
         [InlineData("1.7E+33")]
         [InlineData("-1.7E+33")]
-        public void PiVariantsJustAboveLimitAreNaNWithSignClear(string text)
+        public void PiVariantsOf1Point7E33AreExact(string text)
         {
-            // 2^112 / Pi is about 1.6528E+33, so x * Pi reaches 2^112 at 1.7E+33 and SinCos returns the library NaN
+            // 1.7E+33 is an even integer, so the exact reduction modulo 2 is 0: sinpi and tanpi are +/-0, cospi is 1
             Float128<TAccelerator> x = Float128<TAccelerator>.Parse(text);
             (Float128<TAccelerator> sinPi, Float128<TAccelerator> cosPi) = Float128<TAccelerator>.SinCosPi(x);
             Float128<TAccelerator> tanPi = Float128<TAccelerator>.TanPi(x);
+            Float128<TAccelerator> zero = Float128<TAccelerator>.IsNegative(x) ? Float128<TAccelerator>.NegativeZero : Float128<TAccelerator>.Zero;
 
-            Assert.True(Float128<TAccelerator>.IsNaN(sinPi));
-            Assert.False(RawStorage<TAccelerator>.IsSignSet(sinPi));
-            Assert.True(Float128<TAccelerator>.IsNaN(cosPi));
-            Assert.False(RawStorage<TAccelerator>.IsSignSet(cosPi));
-            Assert.True(Float128<TAccelerator>.IsNaN(tanPi));
-            Assert.False(RawStorage<TAccelerator>.IsSignSet(tanPi));
+            Assert.Equal(RawStorage<TAccelerator>.Bits(zero), RawStorage<TAccelerator>.Bits(sinPi));
+            Assert.Equal(RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.One), RawStorage<TAccelerator>.Bits(cosPi));
+            Assert.Equal(RawStorage<TAccelerator>.Bits(zero), RawStorage<TAccelerator>.Bits(tanPi));
         }
 
         [Theory]
         [InlineData("1E+34")]
         [InlineData("-1E+34")]
-        public void PiVariantsAtOneE34AreNaNWithSignClear(string text)
+        public void PiVariantsOf1E34AreExact(string text)
         {
-            // 0.5.2 returned exact values here (+0 for the sines and tangent, 1 for the cosines), by an inexact reduction; see BREAKING_CHANGES §6
+            // 1E+34 is an even integer, so the exact reduction modulo 2 is 0: sinpi and tanpi are +/-0, cospi is 1
             Float128<TAccelerator> x = Float128<TAccelerator>.Parse(text);
             Float128<TAccelerator>[] results =
             [
@@ -867,21 +982,22 @@ namespace QuadrupleLib.Tests.Math
                 Float128<TAccelerator>.SinCosPi(x).SinPi,
                 Float128<TAccelerator>.SinCosPi(x).CosPi,
             ];
+            Float128<TAccelerator> zero = Float128<TAccelerator>.IsNegative(x) ? Float128<TAccelerator>.NegativeZero : Float128<TAccelerator>.Zero;
 
-            foreach (Float128<TAccelerator> result in results)
-            {
-                Assert.True(Float128<TAccelerator>.IsNaN(result));
-                Assert.False(RawStorage<TAccelerator>.IsSignSet(result));
-            }
+            Assert.Equal(RawStorage<TAccelerator>.Bits(zero), RawStorage<TAccelerator>.Bits(results[0]));
+            Assert.Equal(RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.One), RawStorage<TAccelerator>.Bits(results[1]));
+            Assert.Equal(RawStorage<TAccelerator>.Bits(zero), RawStorage<TAccelerator>.Bits(results[2]));
+            Assert.Equal(RawStorage<TAccelerator>.Bits(zero), RawStorage<TAccelerator>.Bits(results[3]));
+            Assert.Equal(RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.One), RawStorage<TAccelerator>.Bits(results[4]));
         }
 
         [Fact]
         public void PiVariantsOfThreeQuartersAreWithinKernelTolerance()
         {
-            // sqrt(2)/2 to 55 digits. The sine and cosine kernel's relative error at 0.75 is about 5E-11, from a probe run
-            // (BREAKING_CHANGES §6 records no bound). The 1E-10 here is a test tolerance only.
+            // sqrt(2)/2 to 55 digits. The double-double Taylor kernel is within 1 ulp of the true value, so the
+            // 1E-30 tolerance is about ten thousand times the expected error.
             Float128<TAccelerator> root = Float128<TAccelerator>.Parse("0.70710678118654752440084436210484903928483593768847403658834");
-            Float128<TAccelerator> tolerance = Float128<TAccelerator>.Parse("1E-10");
+            Float128<TAccelerator> tolerance = Float128<TAccelerator>.Parse("1E-30");
             Float128<TAccelerator> threeQuarters = Float128<TAccelerator>.Parse("0.75");
 
             // sin(3Pi/4) = +sqrt(2)/2, cos(3Pi/4) = -sqrt(2)/2
@@ -892,6 +1008,366 @@ namespace QuadrupleLib.Tests.Math
             // sin is odd and cos is even: sin(-3Pi/4) = -sqrt(2)/2, cos(-3Pi/4) = -sqrt(2)/2
             AssertX.RelativelyEqual(-root, Float128<TAccelerator>.SinPi(-threeQuarters), tolerance);
             AssertX.RelativelyEqual(-root, Float128<TAccelerator>.CosPi(-threeQuarters), tolerance);
+        }
+
+        private static Float128<TAccelerator> ParseSpecial(string text)
+        {
+            if (text == "inf")
+            {
+                return Float128<TAccelerator>.PositiveInfinity;
+            }
+            if (text == "-inf")
+            {
+                return Float128<TAccelerator>.NegativeInfinity;
+            }
+            return Float128<TAccelerator>.Parse(text);
+        }
+
+        [Theory]
+        [InlineData("-0", "-0", "1", "-0")]
+        [InlineData("0", "0", "1", "0")]
+        [InlineData("0.5", "1", "0", "inf")]
+        [InlineData("-0.5", "-1", "0", "-inf")]
+        [InlineData("1", "0", "-1", "-0")]
+        [InlineData("-1", "-0", "-1", "0")]
+        [InlineData("2", "0", "1", "0")]
+        [InlineData("-2", "-0", "1", "-0")]
+        [InlineData("3", "0", "-1", "-0")]
+        [InlineData("-3", "-0", "-1", "0")]
+        [InlineData("1.5", "-1", "0", "-inf")]
+        [InlineData("-1.5", "1", "0", "inf")]
+        [InlineData("2.5", "1", "0", "inf")]
+        [InlineData("-2.5", "-1", "0", "-inf")]
+        [InlineData("1E+34", "0", "1", "0")]
+        [InlineData("-1E+34", "-0", "1", "-0")]
+        [InlineData("1.6E+33", "0", "1", "0")]
+        [InlineData("-1.6E+33", "-0", "1", "-0")]
+        [InlineData("1.7E+33", "0", "1", "0")]
+        [InlineData("-1.7E+33", "-0", "1", "-0")]
+        public void PiVariantsOfSpecialArgumentsAreExact(string text, string sinText, string cosText, string tanText)
+        {
+            // Integers reduce to 0 or +-1 modulo 2 and halves to +-1/2, so the kernels see phi = 0 and the results
+            // are exact. sinpi is odd, cospi is even, and tanpi = sinpi / cospi, so the zero signs follow IEEE division.
+            Float128<TAccelerator> x = Float128<TAccelerator>.Parse(text);
+            (Float128<TAccelerator> sinPi, Float128<TAccelerator> cosPi) = Float128<TAccelerator>.SinCosPi(x);
+            Float128<TAccelerator> tanPi = Float128<TAccelerator>.TanPi(x);
+
+            Assert.Equal(RawStorage<TAccelerator>.Bits(ParseSpecial(sinText)), RawStorage<TAccelerator>.Bits(sinPi));
+            Assert.Equal(RawStorage<TAccelerator>.Bits(ParseSpecial(cosText)), RawStorage<TAccelerator>.Bits(cosPi));
+            Assert.Equal(RawStorage<TAccelerator>.Bits(ParseSpecial(tanText)), RawStorage<TAccelerator>.Bits(tanPi));
+        }
+
+        [Theory]
+        [InlineData(111)]
+        [InlineData(113)]
+        public void PiVariantsOfEvenPowersOfTwoAreExact(int exponent)
+        {
+            // 2^e is an even integer for e >= 1, so the exact reduction modulo 2 is 0
+            Float128<TAccelerator> x = Float128<TAccelerator>.ScaleB(Float128<TAccelerator>.One, exponent);
+            (Float128<TAccelerator> sinPi, Float128<TAccelerator> cosPi) = Float128<TAccelerator>.SinCosPi(x);
+            Float128<TAccelerator> tanPi = Float128<TAccelerator>.TanPi(x);
+
+            Assert.Equal(RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.Zero), RawStorage<TAccelerator>.Bits(sinPi));
+            Assert.Equal(RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.One), RawStorage<TAccelerator>.Bits(cosPi));
+            Assert.Equal(RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.Zero), RawStorage<TAccelerator>.Bits(tanPi));
+
+            x = -x;
+            (sinPi, cosPi) = Float128<TAccelerator>.SinCosPi(x);
+            tanPi = Float128<TAccelerator>.TanPi(x);
+
+            Assert.Equal(RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.NegativeZero), RawStorage<TAccelerator>.Bits(sinPi));
+            Assert.Equal(RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.One), RawStorage<TAccelerator>.Bits(cosPi));
+            Assert.Equal(RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.NegativeZero), RawStorage<TAccelerator>.Bits(tanPi));
+        }
+
+        [Fact]
+        public void PiVariantsOfOddNeighborOf2To111AreExact()
+        {
+            // 2^111 + 1 is an odd integer, so the exact reduction modulo 2 is +-1: sinpi is +/-0, cospi is -1, tanpi is -/+0
+            Float128<TAccelerator> x = Float128<TAccelerator>.ScaleB(Float128<TAccelerator>.One, 111) + Float128<TAccelerator>.One;
+            (Float128<TAccelerator> sinPi, Float128<TAccelerator> cosPi) = Float128<TAccelerator>.SinCosPi(x);
+            Float128<TAccelerator> tanPi = Float128<TAccelerator>.TanPi(x);
+
+            Assert.Equal(RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.Zero), RawStorage<TAccelerator>.Bits(sinPi));
+            Assert.Equal(RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.NegativeOne), RawStorage<TAccelerator>.Bits(cosPi));
+            Assert.Equal(RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.NegativeZero), RawStorage<TAccelerator>.Bits(tanPi));
+
+            x = -x;
+            (sinPi, cosPi) = Float128<TAccelerator>.SinCosPi(x);
+            tanPi = Float128<TAccelerator>.TanPi(x);
+
+            Assert.Equal(RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.NegativeZero), RawStorage<TAccelerator>.Bits(sinPi));
+            Assert.Equal(RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.NegativeOne), RawStorage<TAccelerator>.Bits(cosPi));
+            Assert.Equal(RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.Zero), RawStorage<TAccelerator>.Bits(tanPi));
+        }
+
+        [Fact]
+        public void PiVariantsOfLargestFiniteAreExact()
+        {
+            // the largest finite value is an even integer, so the exact reduction modulo 2 is 0
+            Float128<TAccelerator> x = RawStorage<TAccelerator>.LargestFinite();
+            (Float128<TAccelerator> sinPi, Float128<TAccelerator> cosPi) = Float128<TAccelerator>.SinCosPi(x);
+            Float128<TAccelerator> tanPi = Float128<TAccelerator>.TanPi(x);
+
+            Assert.Equal(RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.Zero), RawStorage<TAccelerator>.Bits(sinPi));
+            Assert.Equal(RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.One), RawStorage<TAccelerator>.Bits(cosPi));
+            Assert.Equal(RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.Zero), RawStorage<TAccelerator>.Bits(tanPi));
+
+            x = -x;
+            (sinPi, cosPi) = Float128<TAccelerator>.SinCosPi(x);
+            tanPi = Float128<TAccelerator>.TanPi(x);
+
+            Assert.Equal(RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.NegativeZero), RawStorage<TAccelerator>.Bits(sinPi));
+            Assert.Equal(RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.One), RawStorage<TAccelerator>.Bits(cosPi));
+            Assert.Equal(RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.NegativeZero), RawStorage<TAccelerator>.Bits(tanPi));
+        }
+
+        [Theory]
+        [InlineData(0, "0", "1")]
+        [InlineData(15, "0.25881904510252074831130608376321791373635355736765514828497", "0.96592582628906829051110484180288658260491960082254133394633")]
+        [InlineData(30, "0.499999999999999974828477297208758281215243487594783744556028", "0.866025403784438661296508579122235400418932003482579792793802")]
+        [InlineData(45, "0.707106781186547524400844362104848992173623194579313708127756", "0.707106781186547524400844362104848992173623194579313708127756")]
+        [InlineData(60, "0.866025403784438617698152354014335563868843143192214251496238", "0.500000000000000050343045405582482185715049173107128024502281")]
+        [InlineData(75, "0.965925826289068301795189768024853207836728516853423556960053", "0.258819045102520706198527822180726327403560291347057487488504")]
+        [InlineData(90, "1", "0")]
+        [InlineData(-285, "0.965925826289068346931529472912701123540000844150970458827799", "0.258819045102520537747414775850755070951029039813241551558889")]
+        [InlineData(-300, "0.866025403784438530501439903798516149986735453443989345127199", "0.500000000000000201372181622329918631727988659440283554124926")]
+        [InlineData(-315, "0.707106781186547524400844362104848992173623194579313708127756", "0.707106781186547524400844362104848992173623194579313708127756")]
+        [InlineData(-330, "0.500000000000000201372181622329918631727988659440283554124926", "0.866025403784438530501439903798516149986735453443989345127199")]
+        [InlineData(-345, "0.258819045102520537747414775850755070951029039813241551558889", "0.965925826289068346931529472912701123540000844150970458827799")]
+        [InlineData(-360, "-0", "1")]
+        [InlineData(105, "0.965925826289068256658850063136975921701804284209117551428683", "-0.258819045102520874649640868510689687543319555213875893908555")]
+        [InlineData(120, "0.866025403784438704894864804230128688807209947171044943766361", "-0.49999999999999989931390918883503052485554902761073335265389")]
+        [InlineData(135, "0.707106781186547524400844362104848992173623194579313708127756", "-0.707106781186547524400844362104848992173623194579313708127756")]
+        [InlineData(150, "0.49999999999999989931390918883503052485554902761073335265389", "-0.866025403784438704894864804230128688807209947171044943766361")]
+        [InlineData(165, "0.258819045102520874649640868510689687543319555213875893908555", "-0.965925826289068256658850063136975921701804284209117551428683")]
+        [InlineData(180, "0", "-1")]
+        [InlineData(-195, "0.258819045102520537747414775850755070951029039813241551558889", "-0.965925826289068346931529472912701123540000844150970458827799")]
+        [InlineData(-210, "0.500000000000000201372181622329918631727988659440283554124926", "-0.866025403784438530501439903798516149986735453443989345127199")]
+        [InlineData(-225, "0.707106781186547524400844362104848992173623194579313708127756", "-0.707106781186547524400844362104848992173623194579313708127756")]
+        [InlineData(-240, "0.866025403784438530501439903798516149986735453443989345127199", "-0.500000000000000201372181622329918631727988659440283554124926")]
+        [InlineData(-255, "0.965925826289068346931529472912701123540000844150970458827799", "-0.258819045102520537747414775850755070951029039813241551558889")]
+        [InlineData(-270, "1", "0")]
+        [InlineData(195, "-0.258819045102520537747414775850755070951029039813241551558889", "-0.965925826289068346931529472912701123540000844150970458827799")]
+        [InlineData(210, "-0.500000000000000201372181622329918631727988659440283554124926", "-0.866025403784438530501439903798516149986735453443989345127199")]
+        [InlineData(225, "-0.707106781186547524400844362104848992173623194579313708127756", "-0.707106781186547524400844362104848992173623194579313708127756")]
+        [InlineData(240, "-0.866025403784438530501439903798516149986735453443989345127199", "-0.500000000000000201372181622329918631727988659440283554124926")]
+        [InlineData(255, "-0.965925826289068346931529472912701123540000844150970458827799", "-0.258819045102520537747414775850755070951029039813241551558889")]
+        [InlineData(-180, "-0", "-1")]
+        [InlineData(-105, "-0.965925826289068256658850063136975921701804284209117551428683", "-0.258819045102520874649640868510689687543319555213875893908555")]
+        [InlineData(-120, "-0.866025403784438704894864804230128688807209947171044943766361", "-0.49999999999999989931390918883503052485554902761073335265389")]
+        [InlineData(-135, "-0.707106781186547524400844362104848992173623194579313708127756", "-0.707106781186547524400844362104848992173623194579313708127756")]
+        [InlineData(-150, "-0.49999999999999989931390918883503052485554902761073335265389", "-0.866025403784438704894864804230128688807209947171044943766361")]
+        [InlineData(-165, "-0.258819045102520874649640868510689687543319555213875893908555", "-0.965925826289068256658850063136975921701804284209117551428683")]
+        [InlineData(270, "-1", "0")]
+        [InlineData(285, "-0.965925826289068346931529472912701123540000844150970458827799", "0.258819045102520537747414775850755070951029039813241551558889")]
+        [InlineData(300, "-0.866025403784438530501439903798516149986735453443989345127199", "0.500000000000000201372181622329918631727988659440283554124926")]
+        [InlineData(315, "-0.707106781186547524400844362104848992173623194579313708127756", "0.707106781186547524400844362104848992173623194579313708127756")]
+        [InlineData(330, "-0.500000000000000201372181622329918631727988659440283554124926", "0.866025403784438530501439903798516149986735453443989345127199")]
+        [InlineData(345, "-0.258819045102520537747414775850755070951029039813241551558889", "0.965925826289068346931529472912701123540000844150970458827799")]
+        [InlineData(360, "0", "1")]
+        [InlineData(-15, "-0.25881904510252074831130608376321791373635355736765514828497", "0.96592582628906829051110484180288658260491960082254133394633")]
+        [InlineData(-30, "-0.499999999999999974828477297208758281215243487594783744556028", "0.866025403784438661296508579122235400418932003482579792793802")]
+        [InlineData(-45, "-0.707106781186547524400844362104848992173623194579313708127756", "0.707106781186547524400844362104848992173623194579313708127756")]
+        [InlineData(-60, "-0.866025403784438617698152354014335563868843143192214251496238", "0.500000000000000050343045405582482185715049173107128024502281")]
+        [InlineData(-75, "-0.965925826289068301795189768024853207836728516853423556960053", "0.258819045102520706198527822180726327403560291347057487488504")]
+        [InlineData(-90, "-1", "0")]
+        public void IsSinPiWithinOneUlpOfReference(double thetaDeg, string sinRef, string cosRef)
+        {
+            // References are the correctly-rounded binary128 of sin(pi x) and cos(pi x), computed outside the
+            // library from a 380-digit pi (Machin) and the Taylor series, with the tail below 2^-350.
+            // x is the exact binary128 promotion of the double thetaDeg / 180.
+            Float128<TAccelerator> x = thetaDeg / 180;
+
+            AssertX.WithinUlps(Float128<TAccelerator>.Parse(sinRef), Float128<TAccelerator>.SinPi(x), 1);
+            AssertX.WithinUlps(Float128<TAccelerator>.Parse(cosRef), Float128<TAccelerator>.CosPi(x), 1);
+        }
+
+        [Fact]
+        public void IsSinPiOfTinyArgumentExactlyPiTimesArgument()
+        {
+            // For x = 2^-60 the first correction phi^3 / 6 is below half an ulp of phi, so sin(pi x) rounds to
+            // pi x itself. Reference: the correctly-rounded binary128 of pi * 2^-60, computed outside the library.
+            Float128<TAccelerator> x = Float128<TAccelerator>.ScaleB(Float128<TAccelerator>.One, -60);
+
+            Assert.Equal(RawStorage<TAccelerator>.ParseBits("3FC4921FB54442D18469898CC51701B8"), RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.SinPi(x)));
+            Assert.Equal(RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.One), RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.CosPi(x)));
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(15)]
+        [InlineData(30)]
+        [InlineData(45)]
+        [InlineData(60)]
+        [InlineData(75)]
+        [InlineData(90)]
+        [InlineData(-285)]
+        [InlineData(-300)]
+        [InlineData(-315)]
+        [InlineData(-330)]
+        [InlineData(-345)]
+        [InlineData(-360)]
+        [InlineData(105)]
+        [InlineData(120)]
+        [InlineData(135)]
+        [InlineData(150)]
+        [InlineData(165)]
+        [InlineData(180)]
+        [InlineData(-195)]
+        [InlineData(-210)]
+        [InlineData(-225)]
+        [InlineData(-240)]
+        [InlineData(-255)]
+        [InlineData(-270)]
+        [InlineData(195)]
+        [InlineData(210)]
+        [InlineData(225)]
+        [InlineData(240)]
+        [InlineData(255)]
+        [InlineData(-180)]
+        [InlineData(-105)]
+        [InlineData(-120)]
+        [InlineData(-135)]
+        [InlineData(-150)]
+        [InlineData(-165)]
+        [InlineData(270)]
+        [InlineData(285)]
+        [InlineData(300)]
+        [InlineData(315)]
+        [InlineData(330)]
+        [InlineData(345)]
+        [InlineData(360)]
+        [InlineData(-15)]
+        [InlineData(-30)]
+        [InlineData(-45)]
+        [InlineData(-60)]
+        [InlineData(-75)]
+        [InlineData(-90)]
+        public void IsSinPiOddAndCosPiEven(double thetaDeg)
+        {
+            // sinpi is odd and cospi is even, bitwise including the sign of zero
+            Float128<TAccelerator> x = thetaDeg / 180;
+
+            Assert.Equal(RawStorage<TAccelerator>.Bits(-Float128<TAccelerator>.SinPi(x)), RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.SinPi(-x)));
+            Assert.Equal(RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.CosPi(x)), RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.CosPi(-x)));
+        }
+
+        [Theory]
+        [InlineData(15)]
+        [InlineData(30)]
+        [InlineData(45)]
+        [InlineData(60)]
+        [InlineData(75)]
+        [InlineData(90)]
+        [InlineData(-285)]
+        [InlineData(-300)]
+        [InlineData(-315)]
+        [InlineData(-330)]
+        [InlineData(-345)]
+        [InlineData(105)]
+        [InlineData(120)]
+        [InlineData(135)]
+        [InlineData(150)]
+        [InlineData(165)]
+        [InlineData(180)]
+        [InlineData(-195)]
+        [InlineData(-210)]
+        [InlineData(-225)]
+        [InlineData(-240)]
+        [InlineData(-255)]
+        [InlineData(-270)]
+        [InlineData(195)]
+        [InlineData(210)]
+        [InlineData(225)]
+        [InlineData(240)]
+        [InlineData(255)]
+        [InlineData(-105)]
+        [InlineData(-120)]
+        [InlineData(-135)]
+        [InlineData(-150)]
+        [InlineData(-165)]
+        [InlineData(270)]
+        [InlineData(285)]
+        [InlineData(300)]
+        [InlineData(315)]
+        [InlineData(330)]
+        [InlineData(345)]
+        [InlineData(360)]
+        [InlineData(-15)]
+        [InlineData(-30)]
+        [InlineData(-45)]
+        [InlineData(-60)]
+        [InlineData(-75)]
+        [InlineData(-90)]
+        public void IsSinPiPeriodTwo(double thetaDeg)
+        {
+            // sinpi and cospi have period 2 in x, and the exact reduction makes the results bit for bit identical.
+            // -180 and -360 are excluded: at negative integer x the sine is -0, while at x + 2 it is +0.
+            Float128<TAccelerator> x = thetaDeg / 180;
+
+            Assert.Equal(RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.SinPi(x)), RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.SinPi(x + 2)));
+            Assert.Equal(RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.CosPi(x)), RawStorage<TAccelerator>.Bits(Float128<TAccelerator>.CosPi(x + 2)));
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(15)]
+        [InlineData(30)]
+        [InlineData(45)]
+        [InlineData(60)]
+        [InlineData(75)]
+        [InlineData(90)]
+        [InlineData(-285)]
+        [InlineData(-300)]
+        [InlineData(-315)]
+        [InlineData(-330)]
+        [InlineData(-345)]
+        [InlineData(-360)]
+        [InlineData(105)]
+        [InlineData(120)]
+        [InlineData(135)]
+        [InlineData(150)]
+        [InlineData(165)]
+        [InlineData(180)]
+        [InlineData(-195)]
+        [InlineData(-210)]
+        [InlineData(-225)]
+        [InlineData(-240)]
+        [InlineData(-255)]
+        [InlineData(-270)]
+        [InlineData(195)]
+        [InlineData(210)]
+        [InlineData(225)]
+        [InlineData(240)]
+        [InlineData(255)]
+        [InlineData(-180)]
+        [InlineData(-105)]
+        [InlineData(-120)]
+        [InlineData(-135)]
+        [InlineData(-150)]
+        [InlineData(-165)]
+        [InlineData(270)]
+        [InlineData(285)]
+        [InlineData(300)]
+        [InlineData(315)]
+        [InlineData(330)]
+        [InlineData(345)]
+        [InlineData(360)]
+        [InlineData(-15)]
+        [InlineData(-30)]
+        [InlineData(-45)]
+        [InlineData(-60)]
+        [InlineData(-75)]
+        [InlineData(-90)]
+        public void IsSinSquaredPlusCosSquaredOne(double thetaDeg)
+        {
+            // sin^2 + cos^2 = 1 to within the kernel error, about 1 ulp
+            Float128<TAccelerator> x = thetaDeg / 180;
+            (Float128<TAccelerator> sinPi, Float128<TAccelerator> cosPi) = Float128<TAccelerator>.SinCosPi(x);
+            Float128<TAccelerator> deviation = sinPi * sinPi + cosPi * cosPi - Float128<TAccelerator>.One;
+
+            Assert.True(Float128<TAccelerator>.Abs(deviation) <= Float128<TAccelerator>.Parse("1E-30"));
         }
 
         [Fact]
@@ -1266,6 +1742,143 @@ namespace QuadrupleLib.Tests.Math
             AssertX.RelativelyEqual(Float128<TAccelerator>.Parse("0.25"), Float128<TAccelerator>.Atan2Pi(1.0, 1.0), _relativeTolerance);
             AssertX.RelativelyEqual(Float128<TAccelerator>.Parse("0.75"), Float128<TAccelerator>.Atan2Pi(1.0, -1.0), _relativeTolerance);
             AssertX.RelativelyEqual(-Float128<TAccelerator>.Parse("0.75"), Float128<TAccelerator>.Atan2Pi(-1.0, -1.0), _relativeTolerance);
+        }
+
+        [Fact]
+        public void Negate512ComputesTwosComplementWithBorrow()
+        {
+            // lo == 0: the borrow ripples into hi. 2^512 - (1 * 2^256 + 0) = (2^256 - 1) * 2^256 + 0
+            var (hi, lo) = Float128<TAccelerator>.Negate512(UInt256.One, UInt256.Zero);
+            Assert.Equal(UInt256.MaxValue, hi);
+            Assert.Equal(UInt256.Zero, lo);
+
+            // lo == 0, hi maximal: 2^512 - ((2^256 - 1) * 2^256 + 0) = 2^256
+            (hi, lo) = Float128<TAccelerator>.Negate512(UInt256.MaxValue, UInt256.Zero);
+            Assert.Equal(UInt256.One, hi);
+            Assert.Equal(UInt256.Zero, lo);
+
+            // lo != 0: no borrow. 2^512 - (1 * 2^256 + 1) = (2^256 - 2) * 2^256 + (2^256 - 1)
+            (hi, lo) = Float128<TAccelerator>.Negate512(UInt256.One, UInt256.One);
+            Assert.Equal(UInt256.MaxValue - UInt256.One, hi);
+            Assert.Equal(UInt256.MaxValue, lo);
+
+            // lo != 0, both maximal: 2^512 - ((2^256 - 1) * 2^256 + (2^256 - 1)) = 1
+            (hi, lo) = Float128<TAccelerator>.Negate512(UInt256.MaxValue, UInt256.MaxValue);
+            Assert.Equal(UInt256.Zero, hi);
+            Assert.Equal(UInt256.One, lo);
+        }
+
+        // The Payne-Hanek reduction path (|x| >= pi / 4) at the extreme of the binary128 range. These are property
+        // checks that need no reference value: the results must stay finite and bounded, preserve the odd/even
+        // symmetry exactly, and satisfy the Pythagorean identity. Sweeping the exponent exercises the reduction
+        // across the whole table, up to the largest finite value.
+
+        [Theory]
+        [InlineData(112)]
+        [InlineData(200)]
+        [InlineData(500)]
+        [InlineData(1000)]
+        [InlineData(2000)]
+        [InlineData(5000)]
+        [InlineData(10000)]
+        [InlineData(16383)]
+        public void RadialFunctionsOfLargePowersOfTwoStayFiniteAndBounded(int exponent)
+        {
+            Float128<TAccelerator> x = Float128<TAccelerator>.ScaleB(Float128<TAccelerator>.One, exponent);
+            (Float128<TAccelerator> sin, Float128<TAccelerator> cos) = Float128<TAccelerator>.SinCos(x);
+            Float128<TAccelerator> tan = Float128<TAccelerator>.Tan(x);
+
+            Assert.True(Float128<TAccelerator>.IsFinite(sin));
+            Assert.True(Float128<TAccelerator>.IsFinite(cos));
+            Assert.True(Float128<TAccelerator>.IsFinite(tan));
+            Assert.True(Float128<TAccelerator>.Abs(sin) <= Float128<TAccelerator>.One);
+            Assert.True(Float128<TAccelerator>.Abs(cos) <= Float128<TAccelerator>.One);
+        }
+
+        [Theory]
+        [InlineData(112)]
+        [InlineData(500)]
+        [InlineData(2000)]
+        [InlineData(10000)]
+        [InlineData(16383)]
+        public void RadialFunctionsOfLargeArgumentsPreserveSymmetry(int exponent)
+        {
+            Float128<TAccelerator> x = Float128<TAccelerator>.ScaleB(Float128<TAccelerator>.One, exponent);
+            (Float128<TAccelerator> sin, Float128<TAccelerator> cos) = Float128<TAccelerator>.SinCos(x);
+            (Float128<TAccelerator> sinNeg, Float128<TAccelerator> cosNeg) = Float128<TAccelerator>.SinCos(-x);
+            Float128<TAccelerator> tan = Float128<TAccelerator>.Tan(x);
+            Float128<TAccelerator> tanNeg = Float128<TAccelerator>.Tan(-x);
+
+            // sin is odd, cos is even, tan is odd; the reduction handles the sign exactly, so these hold bit for bit
+            Assert.Equal(-sin, sinNeg);
+            Assert.Equal(cos, cosNeg);
+            Assert.Equal(-tan, tanNeg);
+        }
+
+        [Theory]
+        [InlineData(112)]
+        [InlineData(500)]
+        [InlineData(2000)]
+        [InlineData(10000)]
+        [InlineData(16383)]
+        public void SinSquaredPlusCosSquaredIsOneForLargeArguments(int exponent)
+        {
+            Float128<TAccelerator> x = Float128<TAccelerator>.ScaleB(Float128<TAccelerator>.One, exponent);
+            (Float128<TAccelerator> sin, Float128<TAccelerator> cos) = Float128<TAccelerator>.SinCos(x);
+            Float128<TAccelerator> sum = sin * sin + cos * cos;
+
+            // sin^2 + cos^2 = 1. Each of sin and cos is within 1 ulp, and the two squarings and the add each round
+            // once, so the deviation from 1 is a handful of ulps of 1 (about 2^-110); 1E-30 is orders wider.
+            AssertX.RelativelyEqual(Float128<TAccelerator>.One, sum, Float128<TAccelerator>.Parse("1E-30"));
+        }
+
+        [Theory]
+        [InlineData("1E+300")]
+        [InlineData("-1E+300")]
+        public void RadialFunctionsOf1E300StayFiniteAndBounded(string text)
+        {
+            // 1E+300 is the canonical large argument: 0.5.2 returned +0 for Sin, 0.6.0 returned library NaN.
+            // Now the Payne-Hanek reduction yields a finite value in [-1, 1].
+            Float128<TAccelerator> x = Float128<TAccelerator>.Parse(text);
+            (Float128<TAccelerator> sin, Float128<TAccelerator> cos) = Float128<TAccelerator>.SinCos(x);
+            Float128<TAccelerator> tan = Float128<TAccelerator>.Tan(x);
+
+            Assert.True(Float128<TAccelerator>.IsFinite(sin));
+            Assert.True(Float128<TAccelerator>.IsFinite(cos));
+            Assert.True(Float128<TAccelerator>.IsFinite(tan));
+            Assert.True(Float128<TAccelerator>.Abs(sin) <= Float128<TAccelerator>.One);
+            Assert.True(Float128<TAccelerator>.Abs(cos) <= Float128<TAccelerator>.One);
+        }
+
+        [Fact]
+        public void RadialFunctionsOfLargestFiniteStayFiniteAndBounded()
+        {
+            Float128<TAccelerator> x = RawStorage<TAccelerator>.LargestFinite();
+            (Float128<TAccelerator> sin, Float128<TAccelerator> cos) = Float128<TAccelerator>.SinCos(x);
+            Float128<TAccelerator> tan = Float128<TAccelerator>.Tan(x);
+
+            Assert.True(Float128<TAccelerator>.IsFinite(sin));
+            Assert.True(Float128<TAccelerator>.IsFinite(cos));
+            Assert.True(Float128<TAccelerator>.IsFinite(tan));
+            Assert.True(Float128<TAccelerator>.Abs(sin) <= Float128<TAccelerator>.One);
+            Assert.True(Float128<TAccelerator>.Abs(cos) <= Float128<TAccelerator>.One);
+        }
+
+        [Theory]
+        [InlineData("1E+300")]
+        [InlineData("-1E+300")]
+        public void PiVariantsOf1E300StayFiniteAndBounded(string text)
+        {
+            // 1E+300 is far beyond the 0.6.0 guard; the exact reduction modulo 2 keeps the result in [-1, 1].
+            Float128<TAccelerator> x = Float128<TAccelerator>.Parse(text);
+            (Float128<TAccelerator> sinPi, Float128<TAccelerator> cosPi) = Float128<TAccelerator>.SinCosPi(x);
+            Float128<TAccelerator> tanPi = Float128<TAccelerator>.TanPi(x);
+
+            Assert.True(Float128<TAccelerator>.IsFinite(sinPi));
+            Assert.True(Float128<TAccelerator>.IsFinite(cosPi));
+            Assert.True(Float128<TAccelerator>.IsFinite(tanPi));
+            Assert.True(Float128<TAccelerator>.Abs(sinPi) <= Float128<TAccelerator>.One);
+            Assert.True(Float128<TAccelerator>.Abs(cosPi) <= Float128<TAccelerator>.One);
         }
     }
 
