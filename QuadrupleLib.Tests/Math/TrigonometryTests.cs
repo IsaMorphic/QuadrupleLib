@@ -38,11 +38,11 @@ namespace QuadrupleLib.Tests.Math
         [Fact]
         public void ComputeTable()
         {
-            _outputHelper.WriteLine($"{new string(' ', 2)}x{new string(' ', 36)}sin(x){new string(' ', 36)}cos(x)");
+            _outputHelper.WriteLine($"{new string(' ', 2)}x{new string(' ', 42)}sin(x){new string(' ', 42)}cos(x)");
             for (int i = 0; i <= 360; i += 15)
             {
                 (Float128<TAccelerator> sin, Float128<TAccelerator> cos) = Float128<TAccelerator>.SinCos(i * Float128<TAccelerator>.Pi / 180);
-                _outputHelper.WriteLine($"{i,3}{sin,42}{cos,42}");
+                _outputHelper.WriteLine($"{i,3}{sin,48}{cos,48}");
             }
         }
 
