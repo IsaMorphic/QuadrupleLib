@@ -22,21 +22,8 @@ namespace QuadrupleLib;
 
 public partial struct Float128<TAccelerator> :
     IBinaryFloatingPointIeee754<Float128<TAccelerator>>
-    where TAccelerator : IAccelerator
+    where TAccelerator : IAccelerator<TAccelerator>
 {
-    static Float128()
-    {
-        // Rounding related
-        Float128<TAccelerator> pow10 = One;
-        List<Float128<TAccelerator>> pow10List = new();
-        for (int i = 0; i < 38; i++)
-        {
-            pow10List.Add(pow10);
-            pow10 *= 10;
-        }
-        _pow10Table = pow10List.ToArray();
-    }
-
     public static implicit operator Float128(Float128<TAccelerator> x)
     {
         return new Float128(x._rawBits);
@@ -48,13 +35,13 @@ public partial struct Float128<TAccelerator> :
     }
 
     public static Float128<UAccelerator> WithAccelerator<UAccelerator>(Float128<TAccelerator> x)
-        where UAccelerator : IAccelerator
+        where UAccelerator : IAccelerator<UAccelerator>
     {
         return new Float128<UAccelerator>(x._rawBits);
     }
 
     public Float128<UAccelerator> WithAccelerator<UAccelerator>()
-        where UAccelerator : IAccelerator
+        where UAccelerator : IAccelerator<UAccelerator>
     {
         return new Float128<UAccelerator>(_rawBits);
     }
@@ -99,13 +86,13 @@ public partial struct Float128 : IComparable, IComparable<Float128>, IEquatable<
     private UInt128 _rawBits;
 
     public Float128<TAccelerator> WithAccelerator<TAccelerator>()
-        where TAccelerator : IAccelerator
+        where TAccelerator : IAccelerator<TAccelerator>
     {
         return new Float128<TAccelerator>(_rawBits);
     }
 
     public static Float128<TAccelerator> WithAccelerator<TAccelerator>(Float128 x)
-        where TAccelerator : IAccelerator
+        where TAccelerator : IAccelerator<TAccelerator>
     {
         return new Float128<TAccelerator>(x._rawBits);
     }

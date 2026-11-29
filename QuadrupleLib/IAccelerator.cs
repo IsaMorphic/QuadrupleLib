@@ -20,9 +20,16 @@ using QuadrupleLib.Utilities;
 
 namespace QuadrupleLib;
 
-public interface IAccelerator
+public interface IAccelerator<TAccelerator>
+    where TAccelerator : IAccelerator<TAccelerator>
 {
     static abstract ulong BigMul(ulong a, ulong b, out ulong low);
 
     static abstract (UInt256 Quotient, UInt128 Remainder) DivRem(UInt256 a, UInt128 b);
+
+    static abstract (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) GetInverseFactorial(int n);
+
+    static abstract Float128<TAccelerator> GetOddReciprocal(int n);
+
+    static abstract Float128<TAccelerator> GetPow10(int n);
 }

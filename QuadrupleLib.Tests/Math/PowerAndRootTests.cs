@@ -24,7 +24,7 @@ using Xunit;
 namespace QuadrupleLib.Tests.Math
 {
     public abstract class PowerAndRootTests<TAccelerator>
-        where TAccelerator : IAccelerator
+        where TAccelerator : IAccelerator<TAccelerator>
     {
         [Theory]
         [InlineData(0.0)]

@@ -23,13 +23,13 @@ namespace QuadrupleLib.Accelerators;
 
 public sealed class SoftwareAccelerator :
     BaseAccelerator<SoftwareAccelerator>,
-    IAccelerator
+    IAccelerator<SoftwareAccelerator>
 {
     // The accelerator is used only through its static members, so the private constructor is never called.
     [ExcludeFromCodeCoverage]
     private SoftwareAccelerator() { }
 
-    static ulong IAccelerator.BigMul(ulong a, ulong b, out ulong low)
+    static ulong IAccelerator<SoftwareAccelerator>.BigMul(ulong a, ulong b, out ulong low)
     {
         BigMul128 prod = BigMul128.Multiply(a, b);
         (low, ulong high) = (
@@ -39,8 +39,28 @@ public sealed class SoftwareAccelerator :
         return high;
     }
 
-    static (UInt256 Quotient, UInt128 Remainder) IAccelerator.DivRem(UInt256 a, UInt128 b)
+    static (UInt256 Quotient, UInt128 Remainder) IAccelerator<SoftwareAccelerator>.DivRem(UInt256 a, UInt128 b)
     {
         return (Divide(a, b, out UInt128 r), r);
+    }
+
+    static (Float128<SoftwareAccelerator> Hi, Float128<SoftwareAccelerator> Lo) IAccelerator<SoftwareAccelerator>.GetInverseFactorial(int n)
+    {
+        var x = (Float128<SoftwareAccelerator>.One, Float128<SoftwareAccelerator>.Zero);
+        for (int m = 1; m <= n; m++)
+        {
+            x = Float128<SoftwareAccelerator>.DDDiv(x, (m, Float128<SoftwareAccelerator>.Zero));
+        }
+        return x;
+    }
+
+    static Float128<SoftwareAccelerator> IAccelerator<SoftwareAccelerator>.GetOddReciprocal(int n)
+    {
+        return Float128<SoftwareAccelerator>.One / (2 * n + 1);
+    }
+
+    static Float128<SoftwareAccelerator> IAccelerator<SoftwareAccelerator>.GetPow10(int n)
+    {
+        return Float128<SoftwareAccelerator>.Pow(10, n);
     }
 }

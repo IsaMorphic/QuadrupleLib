@@ -47,7 +47,7 @@ namespace QuadrupleLib.Tests
         }
 
         public static void WithinUlps<TAccelerator>(Float128<TAccelerator> expected, Float128<TAccelerator> actual, UInt128 maxUlps)
-            where TAccelerator : IAccelerator
+            where TAccelerator : IAccelerator<TAccelerator>
         {
             // bit-pattern distance
             UInt128 signBit = UInt128.One << 127;

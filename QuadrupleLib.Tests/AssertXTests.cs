@@ -24,7 +24,7 @@ using Xunit;
 namespace QuadrupleLib.Tests
 {
     public abstract class AssertXTests<TAccelerator>
-        where TAccelerator : IAccelerator
+        where TAccelerator : IAccelerator<TAccelerator>
     {
         private static readonly UInt128 _oneBits = RawStorage<TAccelerator>.ParseBits("3FFF0000000000000000000000000000");
         private static readonly UInt128 _twoBits = RawStorage<TAccelerator>.ParseBits("40000000000000000000000000000000");

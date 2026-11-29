@@ -16,6 +16,7 @@
  *  along with QuadrupleLib.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using QuadrupleLib.Accelerators;
 using QuadrupleLib.Annotations;
 
 namespace QuadrupleLib;
@@ -95,8 +96,6 @@ public partial struct Float128<TAccelerator>
 
     #region Public API (rounding related)
 
-    private static readonly Float128<TAccelerator>[] _pow10Table;
-
     public static Float128<TAccelerator> Round(Float128<TAccelerator> x, int digits, MidpointRounding mode = MidpointRounding.ToEven)
     {
         if (mode != MidpointRounding.ToEven)
@@ -109,14 +108,15 @@ public partial struct Float128<TAccelerator>
             throw new ArgumentOutOfRangeException("Parameter must be greater than or equal to 0.", nameof(digits));
         }
 
-        if (digits >= 38 || x.Exponent >= 112)
+        if (digits >= BaseAccelerator.POW10_TABLE_LEN || x.Exponent >= 112)
         {
             return x;
         }
         else
         {
-            Float128<TAccelerator> scaled = x * _pow10Table[digits];
-            return Round(scaled) / _pow10Table[digits];
+            Float128<TAccelerator> pow10 = TAccelerator.GetPow10(digits);
+            Float128<TAccelerator> scaled = x * pow10;
+            return Round(scaled) / pow10;
         }
     }
 

@@ -23,7 +23,7 @@ using Xunit;
 namespace QuadrupleLib.Tests.Arithmetic
 {
     public abstract class DivisionTests<TAccelerator>
-        where TAccelerator : IAccelerator
+        where TAccelerator : IAccelerator<TAccelerator>
     {
         [Theory]
         [InlineData(0.5)]
