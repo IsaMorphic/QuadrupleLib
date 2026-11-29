@@ -4,7 +4,7 @@ using Xunit;
 namespace QuadrupleLib.Tests.Integers
 {
     public abstract class IntegerTests<TAccelerator>
-        where TAccelerator : IAccelerator
+        where TAccelerator : IAccelerator<TAccelerator>
     {
         [Theory]
         [InlineData(1.0)]

@@ -16,6 +16,8 @@
  *  along with QuadrupleLib.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using QuadrupleLib.Accelerators;
+
 namespace QuadrupleLib;
 
 // double-double: unevaluated sum hi + lo
@@ -40,26 +42,26 @@ public partial struct Float128<TAccelerator>
 
     #region Extended-precision primitives
 
-    private static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDTwoSum(Float128<TAccelerator> a, Float128<TAccelerator> b)
+    internal static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDTwoSum(Float128<TAccelerator> a, Float128<TAccelerator> b)
     {
         Float128<TAccelerator> s = a + b;
         Float128<TAccelerator> bb = s - a;
         return (s, (a - (s - bb)) + (b - bb));
     }
 
-    private static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDQuickTwoSum(Float128<TAccelerator> a, Float128<TAccelerator> b)
+    internal static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDQuickTwoSum(Float128<TAccelerator> a, Float128<TAccelerator> b)
     {
         Float128<TAccelerator> s = a + b;
         return (s, b - (s - a));
     }
 
-    private static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDTwoProd(Float128<TAccelerator> a, Float128<TAccelerator> b)
+    internal static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDTwoProd(Float128<TAccelerator> a, Float128<TAccelerator> b)
     {
         Float128<TAccelerator> p = a * b;
         return (p, FusedMultiplyAdd(a, b, -p));
     }
 
-    private static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDAdd(
+    internal static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDAdd(
         (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) a,
         (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) b)
     {
@@ -69,12 +71,12 @@ public partial struct Float128<TAccelerator>
         return DDQuickTwoSum(u.Hi, u.Lo + t.Lo);
     }
 
-    private static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDNegate((Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) a)
+    internal static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDNegate((Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) a)
     {
         return (-a.Hi, -a.Lo);
     }
 
-    private static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDMul(
+    internal static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDMul(
         (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) a,
         (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) b)
     {
@@ -87,7 +89,7 @@ public partial struct Float128<TAccelerator>
         return DDQuickTwoSum(p.Hi, p.Lo + (a.Hi * b.Lo + a.Lo * b.Hi));
     }
 
-    private static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDDiv(
+    internal static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDDiv(
         (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) a,
         (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) b)
     {
@@ -100,7 +102,7 @@ public partial struct Float128<TAccelerator>
     }
 
     // Requires a.Hi > 0: a zero argument gives NaN from the 0/0 seed. Callers must handle zero first.
-    private static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDSqrt((Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) a)
+    internal static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDSqrt((Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) a)
     {
         // double seed, one Newton step
         int half = a.Hi.Exponent / 2;
@@ -110,7 +112,7 @@ public partial struct Float128<TAccelerator>
         return DDQuickTwoSum(x, residual.Hi / (2 * x));
     }
 
-    private static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDScale((Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) a, int n)
+    internal static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDScale((Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) a, int n)
     {
         return (ScaleB(a.Hi, n), ScaleB(a.Lo, n));
     }
@@ -121,7 +123,7 @@ public partial struct Float128<TAccelerator>
 
     // ln(1 + z) = 2 atanh(z / (2 + z)). Callers keep |s| < 0.1716 (see DDLog). The series is cut after 26 odd terms;
     // the omitted terms are below 2^-130 relative.
-    private static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDLog1pSmall((Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) z)
+    internal static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDLog1pSmall((Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) z)
     {
         if (z.Hi == Zero)
         {
@@ -132,11 +134,10 @@ public partial struct Float128<TAccelerator>
         Float128<TAccelerator> s2 = s.Hi * s.Hi;
 
         // tail = s2 / 3 + s2^2 / 5 + ...
-        Float128<TAccelerator>[] odd = OddReciprocals;
-        Float128<TAccelerator> p = odd[ODD_SERIES_TERMS];
-        for (int n = ODD_SERIES_TERMS - 1; n >= 1; n--)
+        Float128<TAccelerator> p = TAccelerator.GetOddReciprocal(BaseAccelerator.ODD_SERIES_TERMS);
+        for (int n = BaseAccelerator.ODD_SERIES_TERMS - 1; n >= 1; n--)
         {
-            p = p * s2 + odd[n];
+            p = p * s2 + TAccelerator.GetOddReciprocal(n);
         }
         Float128<TAccelerator> tail = s2 * p;
 
@@ -144,7 +145,7 @@ public partial struct Float128<TAccelerator>
     }
 
     // ln(y), finite y > 0
-    private static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDLog(Float128<TAccelerator> y)
+    internal static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDLog(Float128<TAccelerator> y)
     {
         // reduce: y = m * 2^k, m in (sqrt(1/2), 1.4142135623730951], so |s| < 0.1716 in DDLog1pSmall.
         // k * _ln2Hi is exact for |k| <= 2^20 (see Constants.cs).
@@ -165,93 +166,50 @@ public partial struct Float128<TAccelerator>
     }
 
     // ln(u) for an extended-precision u > 0
-    private static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDLogOf((Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) u)
+    internal static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDLogOf((Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) u)
     {
         return DDAdd(DDLog(u.Hi), DDLog1pSmall((u.Lo / u.Hi, Zero)));
     }
 
-    private const int EXP_SERIES_TERMS = 27;
-
-    private const int TRIG_SERIES_TERMS = 17;
-
-    private const int ODD_SERIES_TERMS = 26;
-
-    // 1/(2n+1) for n = 0 .. ODD_SERIES_TERMS, built on first use
-    private static readonly Lazy<Float128<TAccelerator>[]> _oddReciprocals =
-        new Lazy<Float128<TAccelerator>[]>(BuildOddReciprocals);
-
-    private static Float128<TAccelerator>[] OddReciprocals => _oddReciprocals.Value;
-
-    private static Float128<TAccelerator>[] BuildOddReciprocals()
-    {
-        Float128<TAccelerator>[] table = new Float128<TAccelerator>[ODD_SERIES_TERMS + 1];
-        for (int n = 0; n <= ODD_SERIES_TERMS; n++)
-        {
-            table[n] = One / (2 * n + 1);
-        }
-        return table;
-    }
-
     // exp(r), Horner form over 1/k!. Callers pass |r| <= ln 2 / 2 (see DDExp2). The series is cut after k = 27;
     // the omitted terms are below 2^-140.
-    private static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDExpSmall((Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) r)
+    internal static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDExpSmall((Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) r)
     {
-        (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo)[] inverse = InverseFactorials;
-        (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) s = inverse[EXP_SERIES_TERMS];
-        for (int n = EXP_SERIES_TERMS - 1; n >= 0; n--)
+        (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) s = TAccelerator.GetInverseFactorial(BaseAccelerator.EXP_SERIES_TERMS);
+        for (int n = BaseAccelerator.EXP_SERIES_TERMS - 1; n >= 0; n--)
         {
-            s = DDAdd(inverse[n], DDMul(r, s));
+            s = DDAdd(TAccelerator.GetInverseFactorial(n), DDMul(r, s));
         }
         return s;
-    }
-
-    // 1/k!, for k = 0 .. 2 * TRIG_SERIES_TERMS - 1, built on first use. DDExpSmall also reads index EXP_SERIES_TERMS,
-    // so 2 * TRIG_SERIES_TERMS must stay greater than EXP_SERIES_TERMS.
-    private static readonly Lazy<(Float128<TAccelerator> Hi, Float128<TAccelerator> Lo)[]> _inverseFactorials =
-        new Lazy<(Float128<TAccelerator> Hi, Float128<TAccelerator> Lo)[]>(BuildInverseFactorials);
-
-    private static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo)[] InverseFactorials => _inverseFactorials.Value;
-
-    private static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo)[] BuildInverseFactorials()
-    {
-        (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo)[] table = new (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo)[2 * TRIG_SERIES_TERMS];
-        table[0] = (One, Zero);
-        for (int n = 1; n < table.Length; n++)
-        {
-            table[n] = DDDiv(table[n - 1], (n, Zero));
-        }
-        return table;
     }
 
     // sin(phi) and cos(phi) for |phi| <= pi / 4 (see SinCosPi), Horner form over 1/k!. The series are cut after
     // 17 terms; the consecutive term ratio is at most (pi / 4)^2 / 6 < 0.103, so the omitted tails are below the
     // first omitted terms, (pi / 4)^34 / 35! and (pi / 4)^34 / 34!, both below 2^-130.
-    private static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDSinSmall((Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) phi)
+    internal static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDSinSmall((Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) phi)
     {
-        (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo)[] inverse = InverseFactorials;
         (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) negSquare = DDNegate(DDMul(phi, phi));
-        (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) s = inverse[2 * TRIG_SERIES_TERMS - 1];
-        for (int n = TRIG_SERIES_TERMS - 2; n >= 0; n--)
+        (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) s = TAccelerator.GetInverseFactorial(2 * BaseAccelerator.TRIG_SERIES_TERMS - 1);
+        for (int n = BaseAccelerator.TRIG_SERIES_TERMS - 2; n >= 0; n--)
         {
-            s = DDAdd(inverse[2 * n + 1], DDMul(negSquare, s));
+            s = DDAdd(TAccelerator.GetInverseFactorial(2 * n + 1), DDMul(negSquare, s));
         }
         return DDMul(phi, s);
     }
 
-    private static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDCosSmall((Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) phi)
+    internal static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDCosSmall((Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) phi)
     {
-        (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo)[] inverse = InverseFactorials;
         (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) negSquare = DDNegate(DDMul(phi, phi));
-        (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) s = inverse[2 * TRIG_SERIES_TERMS - 2];
-        for (int n = TRIG_SERIES_TERMS - 2; n >= 0; n--)
+        (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) s = TAccelerator.GetInverseFactorial(2 * BaseAccelerator.TRIG_SERIES_TERMS - 2);
+        for (int n = BaseAccelerator.TRIG_SERIES_TERMS - 2; n >= 0; n--)
         {
-            s = DDAdd(inverse[2 * n], DDMul(negSquare, s));
+            s = DDAdd(TAccelerator.GetInverseFactorial(2 * n), DDMul(negSquare, s));
         }
         return s;
     }
 
     // 2^w, unchecked. |w - round(w)| <= 1/2, so r = f ln 2 satisfies |r| <= ln 2 / 2 for DDExpSmall.
-    private static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDExp2((Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) w)
+    internal static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDExp2((Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) w)
     {
         // w = k + f
         Float128<TAccelerator> kf = Round(w.Hi);
@@ -261,7 +219,7 @@ public partial struct Float128<TAccelerator>
     }
 
     // 2^w rounded to binary128, for a plain or extended-precision exponent
-    private static Float128<TAccelerator> Exp2FromDD((Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) w)
+    internal static Float128<TAccelerator> Exp2FromDD((Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) w)
     {
         if (w.Hi >= EXPONENT_BIAS + 1)
         {
@@ -283,13 +241,13 @@ public partial struct Float128<TAccelerator>
     }
 
     // exp(a), extended precision
-    private static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDExpOf(Float128<TAccelerator> a)
+    internal static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDExpOf(Float128<TAccelerator> a)
     {
         return DDExp2(DDMul((a, Zero), (_invLn2Hi, _invLn2Lo)));
     }
 
     // exp(a) / 2 = 2^(a / ln 2 - 1)
-    private static Float128<TAccelerator> HalfExp(Float128<TAccelerator> a)
+    internal static Float128<TAccelerator> HalfExp(Float128<TAccelerator> a)
     {
         (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) w = DDMul((a, Zero), (_invLn2Hi, _invLn2Lo));
         if (IsInfinity(w.Hi))
@@ -308,7 +266,7 @@ public partial struct Float128<TAccelerator>
     private static readonly Float128<TAccelerator> _logLargeArgument = new(new UInt128(0x403B000000000000UL, 0x0UL));
 
     // b^n for n >= 1, by repeated squaring
-    private static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDPowInt((Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) b, ulong n)
+    internal static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDPowInt((Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) b, ulong n)
     {
         (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) result = (Zero, Zero);
         bool hasResult = false;
@@ -329,14 +287,14 @@ public partial struct Float128<TAccelerator>
     }
 
     // ln(y) / ln(2) as an extended-precision value
-    private static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDLog2(Float128<TAccelerator> y)
+    internal static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDLog2(Float128<TAccelerator> y)
     {
         return DDMul(DDLog(y), (_invLn2Hi, _invLn2Lo));
     }
 
     // atan(z). |z| is reduced to <= 1 by inversion, then three halvings give |z| <= tan(pi / 32), about 0.0985.
     // The series is cut after 18 odd terms; the omitted terms are below 2^-120.
-    private static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDAtan((Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) z)
+    internal static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDAtan((Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) z)
     {
         bool negative = z.Hi < Zero;
         if (negative)
@@ -359,11 +317,10 @@ public partial struct Float128<TAccelerator>
 
         // series
         (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) z2 = DDMul(z, z);
-        Float128<TAccelerator>[] odd = OddReciprocals;
         (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) p = (Zero, Zero);
         for (int n = 17; n >= 0; n--)
         {
-            p = DDAdd((odd[n], Zero), DDNegate(DDMul(z2, p)));
+            p = DDAdd((TAccelerator.GetOddReciprocal(n), Zero), DDNegate(DDMul(z2, p)));
         }
         (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) result = DDScale(DDMul(z, p), 3);
 

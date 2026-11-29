@@ -22,7 +22,7 @@ using Xunit;
 namespace QuadrupleLib.Tests.Storage
 {
     public abstract class BoundaryEncodingTests<TAccelerator>
-        where TAccelerator : IAccelerator
+        where TAccelerator : IAccelerator<TAccelerator>
     {
         // Subnormal and smallest-normal inputs use RawStorage (reflection); results are compared as raw bits.
 

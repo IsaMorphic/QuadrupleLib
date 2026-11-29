@@ -26,7 +26,7 @@ using Xunit;
 namespace QuadrupleLib.Tests.Utilities
 {
     public abstract class AcceleratorTests<TAccelerator>
-        where TAccelerator : IAccelerator
+        where TAccelerator : IAccelerator<TAccelerator>
     {
         [Theory]
         [InlineData(1UL, 0UL, 0UL, 0UL)]

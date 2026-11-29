@@ -22,7 +22,7 @@ using Xunit;
 namespace QuadrupleLib.Tests
 {
     public abstract class FloatOperationsTests<TAccelerator>
-        where TAccelerator : IAccelerator
+        where TAccelerator : IAccelerator<TAccelerator>
     {
         #region Classification
 

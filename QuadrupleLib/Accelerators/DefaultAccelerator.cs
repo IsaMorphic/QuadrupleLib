@@ -23,19 +23,100 @@ namespace QuadrupleLib.Accelerators;
 
 public sealed class DefaultAccelerator :
     BaseAccelerator<DefaultAccelerator>,
-    IAccelerator
+    IAccelerator<DefaultAccelerator>
 {
     // The accelerator is used only through its static members, so the private constructor is never called.
     [ExcludeFromCodeCoverage]
     private DefaultAccelerator() { }
 
-    static ulong IAccelerator.BigMul(ulong a, ulong b, out ulong low)
+    static ulong IAccelerator<DefaultAccelerator>.BigMul(ulong a, ulong b, out ulong low)
     {
         return Math.BigMul(a, b, out low);
     }
 
-    static (UInt256 Quotient, UInt128 Remainder) IAccelerator.DivRem(UInt256 a, UInt128 b)
+    static (UInt256 Quotient, UInt128 Remainder) IAccelerator<DefaultAccelerator>.DivRem(UInt256 a, UInt128 b)
     {
         return (Divide(a, b, out UInt128 r), r);
+    }
+
+    // 1/k!, for k = 0 .. 2 * TRIG_SERIES_TERMS - 1, built on first use. DDExpSmall also reads index EXP_SERIES_TERMS,
+    // so 2 * TRIG_SERIES_TERMS must stay greater than EXP_SERIES_TERMS.
+    private static readonly Lazy<(Float128<DefaultAccelerator> Hi, Float128<DefaultAccelerator> Lo)[]> _inverseFactorials =
+        new Lazy<(Float128<DefaultAccelerator> Hi, Float128<DefaultAccelerator> Lo)[]>(BuildInverseFactorials);
+
+    private static (Float128<DefaultAccelerator> Hi, Float128<DefaultAccelerator> Lo)[] InverseFactorials => _inverseFactorials.Value;
+
+    private static (Float128<DefaultAccelerator> Hi, Float128<DefaultAccelerator> Lo)[] BuildInverseFactorials()
+    {
+        (Float128<DefaultAccelerator> Hi, Float128<DefaultAccelerator> Lo)[] table = new (Float128<DefaultAccelerator> Hi, Float128<DefaultAccelerator> Lo)[2 * TRIG_SERIES_TERMS];
+        table[0] = (Float128<DefaultAccelerator>.One, Float128<DefaultAccelerator>.Zero);
+        for (int n = 1; n < table.Length; n++)
+        {
+            table[n] = Float128<DefaultAccelerator>.DDDiv(table[n - 1], (n, Float128<DefaultAccelerator>.Zero));
+        }
+        return table;
+    }
+
+    static (Float128<DefaultAccelerator> Hi, Float128<DefaultAccelerator> Lo) IAccelerator<DefaultAccelerator>.GetInverseFactorial(int n)
+    {
+        if (n is < 0 or >= TRIG_SERIES_TERMS * 2) 
+        {
+            throw new ArgumentOutOfRangeException(nameof(n));
+        }
+
+        return InverseFactorials[n];
+    }
+
+
+    // 1/(2n+1) for n = 0 .. ODD_SERIES_TERMS, built on first use
+    private static readonly Lazy<Float128<DefaultAccelerator>[]> _oddReciprocals =
+        new Lazy<Float128<DefaultAccelerator>[]>(BuildOddReciprocals);
+
+    private static Float128<DefaultAccelerator>[] OddReciprocals => _oddReciprocals.Value;
+
+    private static Float128<DefaultAccelerator>[] BuildOddReciprocals()
+    {
+        Float128<DefaultAccelerator>[] table = new Float128<DefaultAccelerator>[ODD_SERIES_TERMS + 1];
+        for (int n = 0; n <= ODD_SERIES_TERMS; n++)
+        {
+            table[n] = Float128<DefaultAccelerator>.One / (2 * n + 1);
+        }
+        return table;
+    }
+
+    static Float128<DefaultAccelerator> IAccelerator<DefaultAccelerator>.GetOddReciprocal(int n)
+    {
+        if (n is < 0 or >= ODD_SERIES_TERMS + 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(n));
+        }
+
+        return OddReciprocals[n];
+    }
+
+    private static readonly Lazy<Float128<DefaultAccelerator>[]> _pow10Table =
+        new Lazy<Float128<DefaultAccelerator>[]>(BuildPow10Table);
+
+    private static Float128<DefaultAccelerator>[] Pow10Table => _pow10Table.Value;
+
+    private static Float128<DefaultAccelerator>[] BuildPow10Table()
+    {
+        Float128<DefaultAccelerator>[] table = new Float128<DefaultAccelerator>[POW10_TABLE_LEN];
+        table[0] = Float128<DefaultAccelerator>.One;
+        for (int n = 1; n < POW10_TABLE_LEN; n++)
+        {
+            table[n] = table[n - 1] * 10;
+        }
+        return table;
+    }
+
+    static Float128<DefaultAccelerator> IAccelerator<DefaultAccelerator>.GetPow10(int n)
+    {
+        if (n is < 0 or >= POW10_TABLE_LEN)
+        {
+            throw new ArgumentOutOfRangeException(nameof(n));
+        }
+
+        return Pow10Table[n];
     }
 }

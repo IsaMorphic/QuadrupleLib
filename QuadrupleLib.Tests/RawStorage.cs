@@ -25,7 +25,7 @@ namespace QuadrupleLib.Tests
     // Test-only access to the binary128 bit pattern. Reflection is used here because the raw
     // field and the raw-bits and parts constructors are private.
     internal static class RawStorage<TAccelerator>
-        where TAccelerator : IAccelerator
+        where TAccelerator : IAccelerator<TAccelerator>
     {
         private const BindingFlags INSTANCE_MEMBERS = BindingFlags.NonPublic | BindingFlags.Instance;
         private static readonly UInt128 SIGN_BIT = UInt128.One << 127;

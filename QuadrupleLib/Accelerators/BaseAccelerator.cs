@@ -20,9 +20,24 @@ using QuadrupleLib.Utilities;
 
 namespace QuadrupleLib.Accelerators
 {
-    public abstract class BaseAccelerator<TAccelerator>
+    public abstract class BaseAccelerator 
+    {
+        #region Series expansion constants
+
+        public const int EXP_SERIES_TERMS = 27;
+
+        public const int TRIG_SERIES_TERMS = 17;
+
+        public const int ODD_SERIES_TERMS = 26;
+
+        public const int POW10_TABLE_LEN = 38;
+
+        #endregion
+    }
+
+    public abstract class BaseAccelerator<TAccelerator> : BaseAccelerator
         where TAccelerator : BaseAccelerator<TAccelerator>,
-        IAccelerator
+        IAccelerator<TAccelerator>
     {
         #region Private API: unsigned 256-bit division routine
 

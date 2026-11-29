@@ -24,7 +24,7 @@ using Xunit;
 namespace QuadrupleLib.Tests.Math
 {
     public abstract class TrigonometryTests<TAccelerator>
-        where TAccelerator : IAccelerator
+        where TAccelerator : IAccelerator<TAccelerator>
     {
         private readonly ITestOutputHelper _outputHelper;
 

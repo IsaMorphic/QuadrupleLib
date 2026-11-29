@@ -22,7 +22,7 @@ using Xunit;
 namespace QuadrupleLib.Tests.Storage
 {
     public abstract class ClassificationTests<TAccelerator>
-        where TAccelerator : IAccelerator
+        where TAccelerator : IAccelerator<TAccelerator>
     {
         [Fact]
         public void ZeroIsNotPowerOfTwo()

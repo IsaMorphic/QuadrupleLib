@@ -22,7 +22,7 @@ using Xunit;
 namespace QuadrupleLib.Tests
 {
     public abstract class ConstantsTests<TAccelerator>
-        where TAccelerator : IAccelerator
+        where TAccelerator : IAccelerator<TAccelerator>
     {
         [Fact]
         public void RadixIsTwo()

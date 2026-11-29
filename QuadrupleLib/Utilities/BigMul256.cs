@@ -49,7 +49,7 @@ internal struct BigMul256
     }
 
     private static BigMul256 Multiply2x1<TAccelerator>(UInt128 left, ulong right)
-        where TAccelerator : IAccelerator
+        where TAccelerator : IAccelerator<TAccelerator>
     {
         BigMul256 result = new BigMul256();
 
@@ -66,7 +66,7 @@ internal struct BigMul256
     }
 
     public static BigMul256 Multiply2x2<TAccelerator>(UInt128 left, UInt128 right)
-        where TAccelerator : IAccelerator
+        where TAccelerator : IAccelerator<TAccelerator>
     {
         var leftProd = Multiply2x1<TAccelerator>(left, (ulong)right);
         var rightProd = Multiply2x1<TAccelerator>(left, (ulong)(right >> 64));
@@ -82,7 +82,7 @@ internal struct BigMul256
     }
 
     public static BigMul256 Multiply4x1<TAccelerator>(UInt256 left, ulong right)
-        where TAccelerator : IAccelerator
+        where TAccelerator : IAccelerator<TAccelerator>
     {
 
         var leftProd = Multiply2x1<TAccelerator>((UInt128)left, right);

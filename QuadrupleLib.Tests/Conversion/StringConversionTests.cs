@@ -26,7 +26,7 @@ using Xunit;
 namespace QuadrupleLib.Tests.Conversion
 {
     public abstract class StringConversionTests<TAccelerator>
-        where TAccelerator : IAccelerator
+        where TAccelerator : IAccelerator<TAccelerator>
     {
         [Theory]
         [InlineData(0.5)]

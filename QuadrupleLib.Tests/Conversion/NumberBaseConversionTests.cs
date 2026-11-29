@@ -24,7 +24,7 @@ using Xunit;
 namespace QuadrupleLib.Tests.Conversion
 {
     public abstract class NumberBaseConversionTests<TAccelerator>
-        where TAccelerator : IAccelerator
+        where TAccelerator : IAccelerator<TAccelerator>
     {
         #region TryConvertFrom
 

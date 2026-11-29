@@ -23,7 +23,7 @@ using Xunit;
 namespace QuadrupleLib.Tests.Math
 {
     public abstract class LogarithmTests<TAccelerator>
-        where TAccelerator : IAccelerator
+        where TAccelerator : IAccelerator<TAccelerator>
     {
         private static readonly Float128<TAccelerator> _relativeTolerance = Float128<TAccelerator>.Parse("1E-32");
 

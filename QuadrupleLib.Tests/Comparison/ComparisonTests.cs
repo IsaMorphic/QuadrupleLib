@@ -22,7 +22,7 @@ using Xunit;
 namespace QuadrupleLib.Tests.Comparison
 {
     public abstract class ComparisonTests<TAccelerator>
-        where TAccelerator : IAccelerator
+        where TAccelerator : IAccelerator<TAccelerator>
     {
         #region CompareTo(object)
 
