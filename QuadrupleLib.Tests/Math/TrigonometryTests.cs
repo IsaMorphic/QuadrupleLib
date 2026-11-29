@@ -880,6 +880,28 @@ namespace QuadrupleLib.Tests.Math
         }
 
         [Fact]
+        public void SinCosNearestHalfPiMatchesReference()
+        {
+            // The representable value nearest pi/2 is the tightest Payne-Hanek reduction: its distance from
+            // the pole is about 4.3E-35, so the residual the reduction recovers is that small. This pins the
+            // reduction at its worst case against an independent reference (mpmath, 50 digits).
+            Float128<TAccelerator> arg = Float128<TAccelerator>.Parse("1.5707963267948966192313216916397513987395340490686");
+            Assert.Equal(RawStorage<TAccelerator>.ParseBits("3FFF921FB54442D18469898CC51701B8"), RawStorage<TAccelerator>.Bits(arg));
+            (Float128<TAccelerator> sin, Float128<TAccelerator> cos) = Float128<TAccelerator>.SinCos(arg);
+
+            AssertX.WithinUlps(Float128<TAccelerator>.Parse("1.0"), sin, 1);
+            AssertX.WithinUlps(Float128<TAccelerator>.Parse("4.3359050650618905123985220130216759843811616731283E-35"), cos, 1);
+
+            // 3*pi/2 sits in the next binade (a coarser grid), so its nearest value is farther from the pole.
+            Float128<TAccelerator> arg3 = Float128<TAccelerator>.Parse("4.7123889803846898576939650749192541962186021472059");
+            Assert.Equal(RawStorage<TAccelerator>.ParseBits("40012D97C7F3321D234F272993D1414A"), RawStorage<TAccelerator>.Bits(arg3));
+            (Float128<TAccelerator> sin3, Float128<TAccelerator> cos3) = Float128<TAccelerator>.SinCos(arg3);
+
+            AssertX.WithinUlps(Float128<TAccelerator>.Parse("-1.0"), sin3, 1);
+            AssertX.WithinUlps(Float128<TAccelerator>.Parse("-1.3007715195185671537195566039065027953143485019385E-34"), cos3, 1);
+        }
+
+        [Fact]
         public void SinPiOf2To111IsZero()
         {
             // 2^111 is an even integer, so the exact reduction modulo 2 is 0 and sinpi is +0
@@ -1766,6 +1788,30 @@ namespace QuadrupleLib.Tests.Math
             (hi, lo) = Float128<TAccelerator>.Negate512(UInt256.MaxValue, UInt256.MaxValue);
             Assert.Equal(UInt256.Zero, hi);
             Assert.Equal(UInt256.One, lo);
+        }
+
+        [Fact]
+        public void FractionToDDNormalizesFractionsWhoseLeadingBitIsOutOfTheTopLimb()
+        {
+            // All-zero fraction: the value is 0.
+            var (hi, lo) = Float128<TAccelerator>.FractionToDD(UInt256.Zero, UInt256.Zero);
+            Assert.True(Float128<TAccelerator>.IsZero(hi));
+            Assert.True(Float128<TAccelerator>.IsZero(lo));
+
+            // Leading bit in the low limb, below bit 112: the window clamps to bit 0, one limb.
+            (hi, lo) = Float128<TAccelerator>.FractionToDD(UInt256.Zero, UInt256.One);
+            Assert.Equal(Float128<TAccelerator>.ScaleB(Float128<TAccelerator>.One, -512), hi);
+            Assert.True(Float128<TAccelerator>.IsZero(lo));
+
+            // Leading bit in the low limb, above bit 112 but below 225: the second window is 0.
+            (hi, lo) = Float128<TAccelerator>.FractionToDD(UInt256.Zero, UInt256.One << 200);
+            Assert.Equal(Float128<TAccelerator>.ScaleB(Float128<TAccelerator>.One, -312), hi);
+            Assert.True(Float128<TAccelerator>.IsZero(lo));
+
+            // Leading bit in the low limb, above 225: both windows are active.
+            (hi, lo) = Float128<TAccelerator>.FractionToDD(UInt256.Zero, UInt256.One << 250);
+            Assert.Equal(Float128<TAccelerator>.ScaleB(Float128<TAccelerator>.One, -262), hi);
+            Assert.True(Float128<TAccelerator>.IsZero(lo));
         }
 
         // The Payne-Hanek reduction path (|x| >= pi / 4) at the extreme of the binary128 range. These are property
