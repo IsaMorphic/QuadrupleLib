@@ -127,9 +127,9 @@ nearest, ties to even.
 | `Tanh` / `Asinh` | every `x` with `\|x\| < 2^-57` | wrong for `x ≠ 0`: `Tanh(1E-18)` is `9.9806E-19` and `Asinh(1E-18)` is `8.3390E-19` (the value is `1E-18`) | returned unchanged |
 | `Sinh` / `Atanh` | `−0` | `+0` | `−0` |
 | `Atanh` | `−1` | library NaN | `−inf` |
-| `Sin`, `Cos`, `SinCos` | finite `\|x\| ≥ 2^112` | a finite value, but wrong: `Sin(1E+34)` is `−0.9093` (the value is `−0.6861`), and `Sin(1E+300)` is `+0` | library NaN (sign bit clear) since 0.6.0; §6 |
-| `Tan` | finite `\|x\| ≥ 2^112` | a finite value, but wrong: `Tan(1E+34)` is `2.185` (the value is `0.9431`) | library NaN (sign bit clear) since 0.6.0; §6 |
-| `SinPi`, `CosPi`, `SinCosPi`, `TanPi` | finite `x` with `\|x\|` about `1.65E+33` or more (where `x · Pi` reaches 2^112) | `+0` for `SinPi`, `SinCosPi`, and `TanPi` and `1` for `CosPi` at `1E+34` (exact) | library NaN (sign bit clear) since 0.6.0; §6 |
+| `Sin`, `Cos`, `SinCos` | finite `\|x\| ≥ 2^112` | a finite value, but wrong: `Sin(1E+34)` is `−0.9093` (the value is `−0.6861`), and `Sin(1E+300)` is `+0` | a finite, correctly-reduced value (the 0.6.0 NaN guard is removed): `Sin(1E+34)` is `−0.6861…`, `Sin(1E+300)` is a finite value in `[−1, 1]`; §6 |
+| `Tan` | finite `\|x\| ≥ 2^112` | a finite value, but wrong: `Tan(1E+34)` is `2.185` (the value is `0.9431`) | a finite, correctly-reduced value (the 0.6.0 NaN guard is removed): `Tan(1E+34)` is `0.9431…`; §6 |
+| `SinPi`, `CosPi`, `SinCosPi`, `TanPi` | finite `x` with `\|x\|` about `1.65E+33` or more (where `x · Pi` reaches 2^112) | `+0` for `SinPi`, `SinCosPi`, and `TanPi` and `1` for `CosPi` at `1E+34` (exact) | the exact values, restored by exact reduction modulo 2 (the 0.6.0 NaN guard is removed): `+0` for `SinPi`, `SinCosPi`, and `TanPi` and `1` for `CosPi` at `1E+34`; §6 |
 | `SinPi`, `CosPi`, `SinCosPi`, `TanPi` | `x` NaN or ±inf | 0.5.2 NaN for `±inf` in `SinPi`, `CosPi`, `SinCosPi`; library NaN for `TanPi`, and for a NaN input | library NaN (sign bit clear) for each output |
 
 ### Comparison
@@ -214,7 +214,7 @@ In the repeated-squaring path the error grows with log2|y| (about 2 · log2|y| r
 
 ## 6. Transcendental functions
 
-Each double-double series has a truncation bound, stated in the comment above it in `QuadrupleLib/Modules/DoubleDoubleOperations.cs` (for example, the omitted terms of the `ln(1 + z)` series are below 2^-130 relative). These bound series truncation only, not the total error of a function (see §5). The tolerances the tests check are listed below. The measured checks are the reference tests, such as `ExpOfReferenceValuesIsWithinTwoUlpsOfReference` (ExponentialTests) and `LogOfReferenceValuesIsWithinTwoUlpsOfReference` (LogarithmTests), which compare fixed inputs to references of 40 to 70 significant digits (`Exp`, `Log`; `Sinh` at 60 digits), and allow an error of at most 2 ulp (units in the last place) for `Exp`, `Log` and the hyperbolic functions; the double-reference tests use the relative bounds below. The functions these tolerances cover are `Exp`, `Exp2`, `Exp10`, `Pow`, `RootN`, `Cbrt`, `Log`, `Log2`, `Log10`, `Log(x, base)`, `Hypot`, the inverse trigonometric functions, `Atan2`, and the hyperbolic functions. The `Sin`, `Cos`, `Tan`, `SinPi`, `CosPi`, `SinCosPi`, and `TanPi` tests compare one entry point with another or check quadrant signs and special values, and have no reference-value tolerance (see the trigonometric paragraphs below). `AsinPi`, `AcosPi`, `AtanPi`, and `Atan2Pi` are checked against reference values at 1E-32.
+Each double-double series has a truncation bound, stated in the comment above it in `QuadrupleLib/Modules/DoubleDoubleOperations.cs` (for example, the omitted terms of the `ln(1 + z)` series are below 2^-130 relative). These bound series truncation only, not the total error of a function (see §5). The tolerances the tests check are listed below. The measured checks are the reference tests, such as `ExpOfReferenceValuesIsWithinTwoUlpsOfReference` (ExponentialTests) and `LogOfReferenceValuesIsWithinTwoUlpsOfReference` (LogarithmTests), which compare fixed inputs to references of 40 to 70 significant digits (`Exp`, `Log`; `Sinh` at 60 digits), and allow an error of at most 2 ulp (units in the last place) for `Exp`, `Log` and the hyperbolic functions; the double-reference tests use the relative bounds below. The functions these tolerances cover are `Exp`, `Exp2`, `Exp10`, `Pow`, `RootN`, `Cbrt`, `Log`, `Log2`, `Log10`, `Log(x, base)`, `Hypot`, the inverse trigonometric functions, `Atan2`, and the hyperbolic functions. The `Sin`, `Cos`, `Tan`, `SinPi`, `CosPi`, `SinCosPi`, and `TanPi` tests check quadrant signs and special values, and compare fixed inputs to reference values within 1 ulp (see the trigonometric paragraphs below). `AsinPi`, `AcosPi`, `AtanPi`, and `Atan2Pi` are checked against reference values at 1E-32.
 
 `Exp`, `Log`, `Log2`, `Log10`, `Log(x, base)`, `Exp2`, `Exp10`, `Cbrt`, `RootN` (`n` other than `1`, `2`,
 `3`, `−1`), `Hypot`, the non-integer `Pow`, `Asin`, `Acos`, `Atan`, and `Atan2`, and the
@@ -229,14 +229,20 @@ The Pi variants (`TanPi`, `AtanPi`, `Atan2Pi`, `AsinPi`, and `AcosPi`) round mor
 reduce `x` modulo 2 exactly. `AtanPi` and `Atan2Pi` divide a rounded result by `Pi` in binary128, and `AsinPi` and
 `AcosPi` use `Atan2Pi`.
 
-`Sin`, `Cos`, `SinCos`, `Tan`, `SinPi`, `CosPi`, `SinCosPi`, and `TanPi` are computed by a CoRDiC kernel in binary128
-arithmetic, not in double-double. They are not correctly rounded, and they are not accurate to binary128. The argument
-is reduced against the binary128 value of 2π, so the reduction error grows with `|x|`. No error bound is measured for this release, and some results are wrong by much more, including results
-for 2^80 ≤ `|x|` < 2^112. Finite arguments with `|x|` ≥ 2^112 return library NaN, and so do the pi variants from `|x|` about 1.65E+33 (where `x · Pi` reaches 2^112), as §2 records. This is a known
-limitation of this release.
+`Sin`, `Cos`, `SinCos`, `Tan`, `SinPi`, `CosPi`, `SinCosPi`, and `TanPi` are computed in double-double arithmetic.
+The argument is reduced to a quadrant and a residual angle `|φ| ≤ π/4`, which a 17-term Taylor series in Horner form
+over 1/k! evaluates (its omitted tails are below 2^-130, `DoubleDoubleOperations.cs`). The radian functions
+(`Sin`, `Cos`, `Tan`, `SinCos`) reduce by a Payne–Hanek step against a 17408-bit table of 2/π, keeping 512 fraction
+bits; the pi variants reduce `x` modulo 2 exactly. The residual is scaled by the double-double value of π/2
+(relative error below 2^-229). The results are not guaranteed to be correctly rounded, but the measured error is at
+most 1 ulp (observed ≤ 0.5 ulp across the tested range, subnormals through `|x| ≈ 2^1935`, the latter checked
+against an independent reference in `SinCosOf2To1935MatchesReference`; the extreme range up to the maximum finite
+value is covered by property tests in `TrigonometryTests`). Every finite argument returns a
+finite value; the 0.6.0 NaN guard for `|x|` ≥ 2^112 is removed (§2).
 
-`Pi` is the binary128 rounding of π. It is below π by about 8.7E-35. `SinPi`, `CosPi`, `SinCosPi`, and `TanPi`
-include that rounding, because they multiply `x` by `Pi`.
+`Pi` is the binary128 rounding of π. It is below π by about 8.7E-35. The pi variants do not multiply `x` by `Pi`:
+they reduce `x` modulo 2 exactly and scale the small residual by the double-double value of π/2, so they do not
+accumulate the `x · Pi` rounding that limited 0.5.2.
 
 `Tan` and `TanPi` divide two rounded values, so they round more than once. `Sqrt` takes the exact
 integer square root of the input, with the remainder as a sticky bit, and rounds it once, to nearest,
@@ -269,7 +275,7 @@ Results for these functions can change in the last digits. Speed relative to 0.5
   the inputs listed in §2. Code that tested for `NaN` after these calls should test the value instead, for
   example with `IsInfinity` or `IsZero`.
 - `Hypot` no longer returns `+inf` when `x² + y²` overflows but the result does not (§5).
-- `Sin`, `Cos`, `SinCos`, and `Tan` return library NaN for finite `|x| ≥ 2^112`, and `SinPi`, `CosPi`, `SinCosPi`, and `TanPi` do so where `x · Pi` reaches 2^112. The NaN comes from 0.6.0, where commit `6e0e889` added the guard, so 0.7.1 already returns it. For the first group, 0.5.2 returned finite values, and they were wrong: `Sin(1E+34)` was `−0.9093` (the value is `−0.6861`), `Sin(1E+300)` was `+0` (the sine of a nonzero binary128 value is never zero), and `Tan(1E+34)` was `2.185` (the value is `0.9431`) (§2, §6). For the pi group, 0.5.2 returned the exact values at `1E+34` (`+0` for `SinPi`, `SinCosPi`, and `TanPi`, and `1` for `CosPi`). That is a regression from 0.5.2. Those values were not computed by an exact reduction: 0.5.2's remainder was inexact. Exact reduction modulo 2 for the pi group is planned as the first change in the follow-up PR that adds the CoRDiC kernel, and it restores these exact values.
+- `Sin`, `Cos`, `SinCos`, `Tan`, and the pi variants no longer return library NaN for large finite arguments. In 0.6.0, commit `6e0e889` added a guard that returned library NaN for `|x| ≥ 2^112` (radian functions) and where `x · Pi` reached 2^112 (pi variants), because 0.5.2's reduction was inexact and produced wrong values: `Sin(1E+34)` was `−0.9093` (the value is `−0.6861`), `Sin(1E+300)` was `+0` (the sine of a nonzero binary128 value is never zero), and `Tan(1E+34)` was `2.185` (the value is `0.9431`). This release removes the guard: the radian functions use a Payne–Hanek reduction and the pi variants reduce `x` modulo 2 exactly, so every finite argument returns a finite, correctly-reduced value (§2, §6). Code that relied on the 0.6.0 NaN to detect a large argument should test the magnitude instead.
 - An explicit conversion from `BigInteger` to `UInt256` returns the exact value for `2^128 ≤ n < 2^256`,
   where it threw `OverflowException` (§2).
 - `Parse` of a number whose exponent is beyond the range of the format returns `±inf` or `±0` (§5).
