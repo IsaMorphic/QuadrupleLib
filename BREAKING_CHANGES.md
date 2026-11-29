@@ -130,6 +130,7 @@ nearest, ties to even.
 | `Sin`, `Cos`, `SinCos` | finite `\|x\| ≥ 2^112` | a finite value, but wrong: `Sin(1E+34)` is `−0.9093` (the value is `−0.6861`), and `Sin(1E+300)` is `+0` | a finite, correctly-reduced value (the 0.6.0 NaN guard is removed): `Sin(1E+34)` is `−0.6861…`, `Sin(1E+300)` is a finite value in `[−1, 1]`; §6 |
 | `Tan` | finite `\|x\| ≥ 2^112` | a finite value, but wrong: `Tan(1E+34)` is `2.185` (the value is `0.9431`) | a finite, correctly-reduced value (the 0.6.0 NaN guard is removed): `Tan(1E+34)` is `0.9431…`; §6 |
 | `SinPi`, `CosPi`, `SinCosPi`, `TanPi` | finite `x` with `\|x\|` about `1.65E+33` or more (where `x · Pi` reaches 2^112) | `+0` for `SinPi`, `SinCosPi`, and `TanPi` and `1` for `CosPi` at `1E+34` (exact) | the exact values, restored by exact reduction modulo 2 (the 0.6.0 NaN guard is removed): `+0` for `SinPi`, `SinCosPi`, and `TanPi` and `1` for `CosPi` at `1E+34`; §6 |
+| `TanPi` | `x` an odd half-integer (`±1/2`, `±3/2`, …) | a large finite value (about `2.3E+34`, an artifact of the inexact binary128 `Pi`) | `±inf` (the pole): exact reduction modulo 2 makes `CosPi` exactly `+0`, so `TanPi = SinPi / CosPi` divides by zero; §6 |
 | `SinPi`, `CosPi`, `SinCosPi`, `TanPi` | `x` NaN or ±inf | 0.5.2 NaN for `±inf` in `SinPi`, `CosPi`, `SinCosPi`; library NaN for `TanPi`, and for a NaN input | library NaN (sign bit clear) for each output |
 
 ### Comparison
@@ -234,11 +235,12 @@ The argument is reduced to a quadrant and a residual angle `|φ| ≤ π/4`, whic
 over 1/k! evaluates (its omitted tails are below 2^-130, `DoubleDoubleOperations.cs`). The radian functions
 (`Sin`, `Cos`, `Tan`, `SinCos`) reduce by a Payne–Hanek step against a 17408-bit table of 2/π, keeping 512 fraction
 bits; the pi variants reduce `x` modulo 2 exactly. The residual is scaled by the double-double value of π/2
-(relative error below 2^-229). The results are not guaranteed to be correctly rounded, but the measured error is at
-most 1 ulp (observed ≤ 0.5 ulp across the tested range, subnormals through `|x| ≈ 2^1935`, the latter checked
-against an independent reference in `SinCosOf2To1935MatchesReference`; the extreme range up to the maximum finite
-value is covered by property tests in `TrigonometryTests`). Every finite argument returns a
-finite value; the 0.6.0 NaN guard for `|x|` ≥ 2^112 is removed (§2).
+(relative error below 2^-229). The results are not guaranteed to be correctly rounded. The ulp error is measured
+against independent references at a set of fixed points (including 2^112 and `|x| ≈ 2^1935`, the latter in
+`SinCosOf2To1935MatchesReference`), where it is at most 1 ulp (observed ≤ 0.5 ulp at those points); the wider
+range up to the maximum finite value is checked for finiteness and boundedness, not ulp error, by the property
+tests in `TrigonometryTests`. Every finite argument returns a finite value, except `TanPi` at odd half-integers
+(`±1/2`, `±3/2`, …), where it returns `±inf` at the pole; the 0.6.0 NaN guard for `|x|` ≥ 2^112 is removed (§2).
 
 `Pi` is the binary128 rounding of π. It is below π by about 8.7E-35. The pi variants do not multiply `x` by `Pi`:
 they reduce `x` modulo 2 exactly and scale the small residual by the double-double value of π/2, so they do not

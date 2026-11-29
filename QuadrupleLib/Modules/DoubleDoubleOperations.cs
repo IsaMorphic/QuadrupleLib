@@ -185,7 +185,7 @@ public partial struct Float128<TAccelerator>
 
     // sin(phi) and cos(phi) for |phi| <= pi / 4 (see SinCosPi), Horner form over 1/k!. The series are cut after
     // 17 terms; the consecutive term ratio is at most (pi / 4)^2 / 6 < 0.103, so the omitted tails are below the
-    // first omitted terms, (pi / 4)^34 / 35! and (pi / 4)^34 / 34!, both below 2^-130.
+    // first omitted terms, (pi / 4)^35 / 35! and (pi / 4)^34 / 34!, both below 2^-130.
     internal static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) DDSinSmall((Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) phi)
     {
         (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) negSquare = DDNegate(DDMul(phi, phi));

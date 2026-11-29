@@ -200,19 +200,32 @@ public partial struct Float128<TAccelerator>
 
     // (hi:lo) * 2^-512 as a double-double, for a 512-bit unsigned value hi:lo.
     //
-    // The Payne-Hanek reduction feeds this only for |x| >= pi/4, where the kept fraction is
-    // |f| = dist(x * 2/pi, Z). x is a 113-bit significand, so distinct x near k*pi/2 differ by at
-    // least the grid spacing 2^(e-112), and x -> x*2/pi is Lipschitz (constant 2/pi); hence
-    // |f| >= ~2^-113 and hi:lo = |f| * 2^512 >= 2^399. The leading bit therefore always sits in
-    // hi._hi, so the two 113-bit windows below are well-formed without any clamping.
-    private static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) FractionToDD(UInt256 hi, UInt256 lo)
+    // The Payne-Hanek reduction feeds this the kept fraction |f| = dist(x * 2/pi, Z) scaled by 2^512.
+    // The leading bit is located in the full 512-bit value (not assumed to sit in the top limb) and the
+    // two 113-bit windows that follow it form the double-double; a window that would start below bit 0
+    // contributes 0. The reduction keeps |f| >= 2^-115 for every representable x (the tightest case is
+    // checked in SinCosNearestHalfPiMatchesReference), so in practice the leading bit is in the top limb,
+    // but locating it generally keeps the path well-formed if that margin ever thins. Internal so the
+    // unit test can exercise the low-leading-bit and all-zero paths no real reduction input reaches.
+    internal static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) FractionToDD(UInt256 hi, UInt256 lo)
     {
-        int lead = 511 - (int)UInt128.LeadingZeroCount(hi._hi);   // in [384, 511]; the leading bit of hi:lo
-        int shift = lead - 112;                                    // in [272, 399]
-        int shiftNext = lead - 225;                                // in [159, 286]
-        // the leading 113 bits, then the next 113 bits; the rest is below the precision of a double-double
+        // Position of the leading bit of hi:lo, or -1 if the value is zero.
+        int lead = hi != UInt256.Zero
+            ? 511 - (int)UInt256.LeadingZeroCount(hi)      // leading bit in the upper 256 bits
+            : 255 - (int)UInt256.LeadingZeroCount(lo);    // leading bit in the lower 256 bits, or -1 if zero
+        if (lead < 0)
+        {
+            return (Zero, Zero);
+        }
+
+        // The leading 113 bits, with the leading bit as the window's top bit; a window that would start
+        // below bit 0 is clamped to bit 0 (the value then fits in a single limb).
+        int shift = Math.Max(lead - 112, 0);
         Float128<TAccelerator> top = ScaleB((Float128<TAccelerator>)BitsAt(hi, lo, shift, 113), shift - 512);
-        Float128<TAccelerator> next = ScaleB((Float128<TAccelerator>)BitsAt(hi, lo, shiftNext, 113), shiftNext - 512);
+        // The next 113 bits, or 0 if the window would start below bit 0.
+        Float128<TAccelerator> next = lead >= 225
+            ? ScaleB((Float128<TAccelerator>)BitsAt(hi, lo, lead - 225, 113), lead - 225 - 512)
+            : Zero;
         return DDQuickTwoSum(top, next);
     }
 
