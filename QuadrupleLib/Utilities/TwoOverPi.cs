@@ -16,7 +16,7 @@
  *  along with QuadrupleLib.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-namespace QuadrupleLib;
+namespace QuadrupleLib.Utilities;
 
 // The first 17408 bits of 2 / pi as little-endian 64-bit words, for the Payne-Hanek reduction in ReduceHalfPi.
 // Word k holds bits [64k, 64k + 64). Built once; read-only.
