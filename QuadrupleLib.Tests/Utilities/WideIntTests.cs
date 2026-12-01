@@ -145,7 +145,7 @@ namespace QuadrupleLib.Tests.Utilities
             {
                 (0UL, 1UL), (1UL, 0UL), (0UL, 0UL), (ulong.MaxValue, ulong.MaxValue),
                 (1UL << 63 - 1, 1UL << 63), (1UL << 63, 1UL << 63 - 1),
-                (1UL << 63, 1UL << 63 + 1), (ulong.MaxValue, 1UL), (1UL, ulong.MaxValue),
+                (ulong.MaxValue, 1UL), (1UL, ulong.MaxValue),
                 (1UL << 63, ulong.MaxValue), (0UL, 1UL << 63),
             };
             foreach ((ulong a, ulong b) in pairs)

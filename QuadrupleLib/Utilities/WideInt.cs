@@ -229,6 +229,9 @@ internal static class WideInt
     public static void MulWide2(ref Wide272 a, int na, ulong dLo, ulong dHi, ref Wide272 p, int np)
     {
         for (int i = 0; i < np; i++) p[i] = 0UL;
+        // Inter-row carry: provably always 0. p2 <= B-2 (reaching B-2 needs ai = dHi = B-1, where
+        // p1 + x cannot wrap), so c2 <= 1 and p2 + c2 <= B-1; the += below is a no-op kept so the
+        // loop body stays uniform.
         ulong carry = 0UL;
         for (int i = 0; i < na; i++)
         {
@@ -288,6 +291,10 @@ internal static class WideInt
                 s += carryHi;
                 c += LtU(s, carryHi) ? 1UL : 0UL;
                 p[i + j] = s;
+                // nc = p1 + c with c <= 3 and p1 <= B-2, so it wraps only if c >= 2; c >= 2 needs
+                // carryHi >= 2 entering the pair, which never happens (rows start at 0 and carryHi
+                // is set only on a wrap). The double-wrap branch is unreachable; the conservative
+                // form is kept so a future change to the carry bounds stays safe.
                 ulong nc = p1 + c;
                 carryHi = LtU(nc, p1) ? (LtU(nc, p1 - 1) ? 2UL : 1UL) : 0UL;
                 carry = nc;
@@ -813,6 +820,7 @@ internal static class WideInt
     public static void MulWide2(ref Wide21 a, int na, ulong dLo, ulong dHi, ref Wide21 p, int np)
     {
         for (int i = 0; i < np; i++) p[i] = 0UL;
+        // Inter-row carry: provably always 0 (see the Wide272 overload); the += below is a no-op.
         ulong carry = 0UL;
         for (int i = 0; i < na; i++)
         {

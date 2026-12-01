@@ -24,7 +24,7 @@
 namespace QuadrupleLib.Utilities
 {
 
-unsafe public struct TwoOverPiSlice
+unsafe internal struct TwoOverPiSlice
 {
     public ulong L000;
     public ulong L001;
