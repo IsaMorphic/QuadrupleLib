@@ -32,4 +32,18 @@ public interface IAccelerator<TAccelerator>
     static abstract Float128<TAccelerator> GetOddReciprocal(int n);
 
     static abstract Float128<TAccelerator> GetPow10(int n);
+
+    /// <summary>
+    /// Whether the trigonometric reduction derives the 2 / pi constant on the
+    /// fly instead of reading it from the constant table. The default suits
+    /// accelerators whose kernels cannot hold a static array (e.g. ILGPU); the
+    /// CPU accelerator overrides this to keep the table path.
+    /// </summary>
+    static virtual bool UsesOnTheFlyReduction() => true;
+
+    /// <summary>
+    /// The 11-word 2 / pi slice for exponent <paramref name="e"/> (consumed by
+    /// the on-the-fly reduction; see <c>TwoOverPiGenerator</c>).
+    /// </summary>
+    static virtual TwoOverPiSlice GetTwoOverPiSlice(int e) => TwoOverPiGenerator.GenerateSlice(e);
 }

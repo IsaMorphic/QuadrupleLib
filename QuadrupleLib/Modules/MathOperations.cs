@@ -129,14 +129,48 @@ public partial struct Float128<TAccelerator>
     // bounds the error from the dropped low words of the significand * table product.
     private const int REDUCTION_FRACTION_BITS = 512;
 
-    // Reduces x by pi / 2 for |x| >= pi / 4 (the only range SinCosReduced feeds it). The table holds the first
-    // TwoOverPi.Bits bits of 2 / pi. For x = m * 2^(e - 112) with m the 113-bit significand, x * 2 / pi =
-    // m * T * 2^(e - 112 - N), where T is the table integer and N = TwoOverPi.Bits. The words of m * T are formed
-    // exactly with UInt256 arithmetic, starting from a word low enough that the dropped words sum to less than 2^low
-    // (so they cannot carry into the kept bits), and REDUCTION_FRACTION_BITS bits below the binary point are kept.
-    // Returns quadrant = round(x * 2 / pi) mod 4 and remainder = x - quadrant * pi / 2 as a double-double,
-    // |remainder| <= pi / 4.
+    // Reduces x by pi / 2 for |x| >= pi / 4 (the only range SinCosReduced feeds it). Three strategies,
+    // selected per accelerator: the table path (Payne-Hanek over the full 2 / pi table, byte-identical
+    // to the pre-issue CPU behavior), the S1 Cody-Waite stage (table-free, for e < 383), and the slice
+    // path (Payne-Hanek over an on-the-fly generated 11-word slice, for e >= 383). All three return
+    // quadrant = round(x * 2 / pi) mod 4 and remainder = x - quadrant * pi / 2 as a double-double,
+    // |remainder| <= pi / 4. Single return: ILGPU kernels reject conditional early returns.
     private static (int Quadrant, (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) Remainder) ReduceHalfPi(Float128<TAccelerator> x)
+    {
+        int quadrant;
+        (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) remainder;
+        if (!TAccelerator.UsesOnTheFlyReduction())
+        {
+            (quadrant, UInt256 w0, UInt256 w1) = ReduceHalfPiTable(x);
+            (quadrant, remainder) = FinishReduction(quadrant, w0, w1, x);
+        }
+        else
+        {
+            // e < 383 (|x| < 2^384): the S1 error |x| * 2^-895 * (pi/2) stays below 2^-511, so the
+            // reduced argument matches the table path to within one ulp; above that the slice path
+            // takes over (its cost is flat in e, the S1 error is not).
+            int e = x.Exponent;
+            if (e < 383)
+            {
+                (quadrant, remainder) = ReduceHalfPiS1(x);
+            }
+            else
+            {
+                (quadrant, UInt256 w0, UInt256 w1) = ReduceHalfPiSlice(x, TAccelerator.GetTwoOverPiSlice(e));
+                (quadrant, remainder) = FinishReduction(quadrant, w0, w1, x);
+            }
+        }
+        return (quadrant, remainder);
+    }
+
+    // The table path: Payne-Hanek over the full 2 / pi table. The table holds the first TwoOverPi.Bits
+    // bits of 2 / pi. For x = m * 2^(e - 112) with m the 113-bit significand, x * 2 / pi = m * T *
+    // 2^(e - 112 - N), where T is the table integer and N = TwoOverPi.Bits. The words of m * T are
+    // formed exactly with UInt256 arithmetic, starting from a word low enough that the dropped words
+    // sum to less than 2^low (so they cannot carry into the kept bits), and REDUCTION_FRACTION_BITS
+    // bits below the binary point are kept. Returns the quadrant and the two 256-bit fraction windows
+    // (the third window held bits q and q + 1, of which only the quadrant is consumed).
+    private static (int Quadrant, UInt256 W0, UInt256 W1) ReduceHalfPiTable(Float128<TAccelerator> x)
     {
         UInt128 m = x.Significand;
         int q = TwoOverPi.Bits - (x.Exponent - 112);      // binary point of m * T
@@ -164,6 +198,13 @@ public partial struct Float128<TAccelerator>
         }
 
         int quadrant = (int)((ulong)w2 & 3UL);
+        return (quadrant, w0, w1);
+    }
+
+    // Shared tail of the table and slice paths: round the kept 512-bit fraction to a double-double
+    // (negating it and bumping the quadrant when it is at least one half) and scale by pi / 2.
+    internal static (int Quadrant, (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) Remainder) FinishReduction(int quadrant, UInt256 w0, UInt256 w1, Float128<TAccelerator> x)
+    {
         bool roundUp = (w1 >> 255) != UInt256.Zero;           // the fraction is at least one half
         (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) fraction;
         if (roundUp)
@@ -186,6 +227,163 @@ public partial struct Float128<TAccelerator>
             return ((4 - quadrant) & 3, DDNegate(remainder));
         }
         return (quadrant, remainder);
+    }
+
+    // S1 Cody-Waite stage: the table-free reduction for e < 383 (|x| < 2^384).
+    //
+    // C = T >> 16512 is the top 896 bits of the table (C * 2^-896 = 2/pi - delta, |delta| < 2^-895).
+    // For x = m * 2^(e - 112):
+    //   A_int = m * C                     (<= 2^1009, 16 limbs)
+    //   n     = (A_int + 2^(1007 - e)) >> (1008 - e) = round(x * 2/pi + x * delta)
+    //   F     = A_int - n * 2^(1008 - e)  (signed; |F| < 2^(1007 - e), a nonzero integer)
+    //   r     = F * (pi/2) * 2^(e - 1008) = |F| * K * 2^(e - 1234) * (1 + O(2^-450))
+    // where K = round((pi/2) * 2^226); the final scaling is a leading-bit window converted to a
+    // double-double (ProductToDD). The path-specific error (|x| * |delta| * (pi/2) + |r| * 2^-450)
+    // is < 2^-510 for e < 383, so the reduced argument matches the table path to within one ulp of
+    // the final float128 rounding. The round is unambiguous (v2(m * C) <= 112 < 1007 - e, so q is
+    // never a half-integer tie) and F != 0 (m * C is not divisible by 2^(1008 - e)).
+    private static (int Quadrant, (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) Remainder) ReduceHalfPiS1(Float128<TAccelerator> x)
+    {
+        int e = x.Exponent;
+        UInt128 m = x.Significand;
+
+        // A_int = m * C, accumulated as the eight chunk products m * c_i at bit offsets 113 * i
+        // (c_7 holds the top 105 bits of C).
+        Wide33 aBuf = default;
+        BigMul256 p;
+        WideInt.Mul128x128(m, c_0, out p);
+        WideInt.AddShifted(ref aBuf, 0, p._0, p._1, p._2, p._3);
+        WideInt.Mul128x128(m, c_1, out p);
+        WideInt.AddShifted(ref aBuf, 113, p._0, p._1, p._2, p._3);
+        WideInt.Mul128x128(m, c_2, out p);
+        WideInt.AddShifted(ref aBuf, 226, p._0, p._1, p._2, p._3);
+        WideInt.Mul128x128(m, c_3, out p);
+        WideInt.AddShifted(ref aBuf, 339, p._0, p._1, p._2, p._3);
+        WideInt.Mul128x128(m, c_4, out p);
+        WideInt.AddShifted(ref aBuf, 452, p._0, p._1, p._2, p._3);
+        WideInt.Mul128x128(m, c_5, out p);
+        WideInt.AddShifted(ref aBuf, 565, p._0, p._1, p._2, p._3);
+        WideInt.Mul128x128(m, c_6, out p);
+        WideInt.AddShifted(ref aBuf, 678, p._0, p._1, p._2, p._3);
+        WideInt.Mul128x128(m, c_7, out p);
+        WideInt.AddShifted(ref aBuf, 791, p._0, p._1, p._2, p._3);
+
+        // n = round(A_int * 2^(e - 1008)): add the half-ulp, then truncate. The half-ulp bit must
+        // not leak into F, so the unmodified A_int is kept aside for the subtraction below.
+        Wide33 aSave = aBuf;
+        WideInt.AddBit(ref aBuf, 1007 - e);
+        Wide33 nBuf = default;
+        WideInt.ShiftRight(ref aBuf, 33, 1008 - e, ref nBuf, 33);
+        int quadrant = (int)(nBuf[0] & 3UL);
+
+        // F = A_int - n * 2^(1008 - e), signed in aBuf.
+        WideInt.ShiftLeft(ref nBuf, 33, 1008 - e, ref nBuf, 33);
+        WideInt.SubWide(ref aSave, 33, ref nBuf, 33, ref aBuf, 33);
+
+        // F < 0 iff bit 1023 is set (F >= 0 implies F < 2^1008; F < 0 implies F = 2^2112 - |F|
+        // with |F| < 2^1008, so bits 1008..2111 are all one).
+        bool fNeg = (aBuf[15] >> 63) != 0UL;
+        if (fNeg)
+        {
+            for (int i = 0; i < 33; i++) aBuf[i] = ~aBuf[i];
+            WideInt.AddBit(ref aBuf, 0);
+        }
+
+        // P = |F| * K.
+        Wide33 kBuf = default;
+        kBuf[0] = K0;
+        kBuf[1] = K1;
+        kBuf[2] = K2;
+        kBuf[3] = K3;
+        Wide33 pBuf = default;
+        WideInt.MulWide(ref aBuf, 16, ref kBuf, 4, ref pBuf, 21);
+
+        (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) remainder = ProductToDD(ref pBuf, e);
+        if (fNeg)
+        {
+            remainder = DDNegate(remainder);
+        }
+
+        // Reduce the magnitude, then apply the sign of x (mirrors FinishReduction).
+        if (x.RawSignBit)
+        {
+            quadrant = (4 - quadrant) & 3;
+            remainder = DDNegate(remainder);
+        }
+        return (quadrant, remainder);
+    }
+
+    // S1 Cody-Waite constants, derived from the 2 / pi table (TwoOverPi.Words): C = T >> 16512 (the
+    // top 896 bits of T = floor((2/pi) * 2^17408)), chunked little-endian into
+    // c_i = (C >> 113*i) & (2^113 - 1) (c_7 holds the top 105 bits); sum c_i * 2^(113*i) == C.
+    // K = round((pi/2) * 2^226) = round(pi * 2^225), little-endian limbs; it equals the _piHi/_piLo
+    // double-double scaled to an integer (both identities are asserted in the unit test). Individual
+    // value-type fields rather than an array so the S1 stage compiles under ILGPU, where kernels
+    // cannot hold a static array.
+    internal static readonly UInt128 c_0 = new UInt128(0x0001118B5A0A6D1FUL, 0x6D367ECF27CB09B7UL);
+    internal static readonly UInt128 c_1 = new UInt128(0x0001DEFC941D8FFCUL, 0x4BFFEF02CC07F797UL);
+    internal static readonly UInt128 c_2 = new UInt128(0x0001DF904E64758EUL, 0x60D4CE7D272117E2UL);
+    internal static readonly UInt128 c_3 = new UInt128(0x0001DD1046BEA5D7UL, 0x68909D338E04D68BUL);
+    internal static readonly UInt128 c_4 = new UInt128(0x000092EEA09D1921UL, 0xCFE1DEB1CB129A73UL);
+    internal static readonly UInt128 c_5 = new UInt128(0x00015EF5DE2B0DB9UL, 0x2371D2126E970032UL);
+    internal static readonly UInt128 c_6 = new UInt128(0x0000D377036D8A56UL, 0x64F10E4107F9458EUL);
+    internal static readonly UInt128 c_7 = new UInt128(0x00000145F306DC9CUL, 0x882A53F84EAFA3EAUL);
+    internal static readonly ulong K0 = 0x533E63A0105DF532UL;
+    internal static readonly ulong K1 = 0x06E0E68948127044UL;
+    internal static readonly ulong K2 = 0x0B4611A62633145CUL;
+    internal static readonly ulong K3 = 0x00000006487ED511UL;
+
+    // P * 2^(e - 1234) as a double-double, via a leading-bit window: the top 113 bits of P (b = its
+    // leading bit position) scale to the hi part, the next 113 bits to the lo part. P >= K >= 2^226
+    // for every real input (F is a nonzero integer), so b >= 225 in practice and the lo window is
+    // well-formed; the general handling keeps the path well-formed if that margin ever thins.
+    // Internal so the unit test can exercise the low-leading-bit and all-zero paths no real
+    // reduction input reaches.
+    internal static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) ProductToDD(ref Wide33 p, int e)
+    {
+        int b = 33 * 64 - WideInt.LeadingZeroCount(ref p, 33) - 1;   // leading bit position, or -1 if zero
+        int shiftLo = Math.Max(b - 225, 0);
+        int shiftHi = Math.Max(b - 112, 0);
+        UInt128 mask = (UInt128.One << 113) - UInt128.One;
+
+        WideInt.ShiftRight(ref p, 33, shiftLo, ref p, 33);
+        UInt128 windowLo = b >= 225 ? new UInt128(p[1], p[0]) & mask : UInt128.Zero;
+        WideInt.ShiftRight(ref p, 33, shiftHi - shiftLo, ref p, 33);
+        UInt128 windowHi = new UInt128(p[1], p[0]);
+
+        Float128<TAccelerator> hi = ScaleB((Float128<TAccelerator>)windowHi, shiftHi + e - 1234);
+        Float128<TAccelerator> lo = b >= 225 ? ScaleB((Float128<TAccelerator>)windowLo, shiftLo + e - 1234) : Zero;
+        return DDQuickTwoSum(hi, lo);
+    }
+
+    // The slice path: Payne-Hanek over the 11-word on-the-fly slice (the low 704 bits of
+    // T'(e) = floor((2/pi) * 2^(e + 514)), delta-aligned; see TwoOverPiGenerator). m * T' approximates
+    // x * (2/pi) * 2^626 (the e cancels into T'), so its binary point sits at bit 626 and the kept
+    // 512-bit fraction window is bits [114, 626) of
+    // m * T'; recovering it from the delta-shifted slice is a right shift by 114 - delta. The
+    // generated slice may differ from the table window by a few low bits of unreliably-carried
+    // remainder, all below the reliable zone the reduction consumes.
+    private static (int Quadrant, UInt256 W0, UInt256 W1) ReduceHalfPiSlice(Float128<TAccelerator> x, TwoOverPiSlice slice)
+    {
+        int e = x.Exponent;
+        int delta = 1 - ((16895 - e) & 63);
+
+        Wide21 mBuf = default;
+        mBuf[0] = (ulong)x.Significand;
+        mBuf[1] = (ulong)(x.Significand >> 64);
+        Wide21 sBuf = default;
+        for (int i = 0; i < 11; i++) sBuf[i] = slice[i];
+        Wide21 pBuf = default;
+        WideInt.MulWide(ref mBuf, 2, ref sBuf, 11, ref pBuf, 13);
+        WideInt.ShiftRight(ref pBuf, 13, 114 - delta, ref pBuf, 13);
+
+        // P < 2^704: w0 and w1 hold the fraction, w2 holds the quadrant bits (and is zero above
+        // bit 62 of its top limb, since P < 2^704 < 2^768).
+        UInt256 w0 = DepositWord(0, pBuf[0]) | DepositWord(64, pBuf[1]) | DepositWord(128, pBuf[2]) | DepositWord(192, pBuf[3]);
+        UInt256 w1 = DepositWord(0, pBuf[4]) | DepositWord(64, pBuf[5]) | DepositWord(128, pBuf[6]) | DepositWord(192, pBuf[7]);
+        UInt256 w2 = DepositWord(0, pBuf[8]) | DepositWord(64, pBuf[9]) | DepositWord(128, pBuf[10]) | DepositWord(192, pBuf[11]);
+        int quadrant = (int)((ulong)w2 & 3UL);
+        return (quadrant, w0, w1);
     }
 
     // the word at a bit offset relative to a window's base, restricted to that window's 256 bits

@@ -119,4 +119,26 @@ public sealed class DefaultAccelerator :
 
         return Pow10Table[n];
     }
+
+    // The CPU path keeps the constant table: it is byte-identical to the
+    // pre-issue behavior and avoids the on-the-fly cost for large arguments.
+    static bool IAccelerator<DefaultAccelerator>.UsesOnTheFlyReduction()
+    {
+        return false;
+    }
+
+    static TwoOverPiSlice IAccelerator<DefaultAccelerator>.GetTwoOverPiSlice(int e)
+    {
+        // Table word (first + i) is the delta-aligned slice word i (see
+        // TwoOverPiGenerator); the low bits may differ from the generated
+        // slice by a few bits of unreliably-carried remainder, which the
+        // reduction never consumes.
+        int first = (16895 - e) / 64;
+        TwoOverPiSlice slice = default;
+        for (int i = 0; i < 11; i++)
+        {
+            slice[i] = first + i < TwoOverPi.Words.Length ? TwoOverPi.Words[first + i] : 0UL;
+        }
+        return slice;
+    }
 }
