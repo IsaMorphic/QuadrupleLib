@@ -38,8 +38,14 @@ unsafe public struct TwoOverPiSlice
     public ulong L009;
     public ulong L010;
 
-    /// <summary>Limb <paramref name="i"/> (little-endian).</summary>
-    public ref ulong this[int i]
+    /// <summary>
+    /// Limb <paramref name="i"/> (little-endian). Deliberately <c>internal</c>: the struct is
+    /// public because <c>IAccelerator&lt;T&gt;.GetTwoOverPiSlice</c> returns it, but the unchecked
+    /// <c>p + i</c> pointer form must not be a public write primitive — external code uses the
+    /// fields. Keeping the indexer internal preserves the ILGPU-verified shape (flat fields +
+    /// ref indexer) for in-assembly use while removing the public memory-corruption surface.
+    /// </summary>
+    internal ref ulong this[int i]
     {
         get
         {
