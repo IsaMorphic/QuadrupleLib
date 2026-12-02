@@ -36,7 +36,10 @@ namespace QuadrupleLib.Tests.Utilities
         // Oracle plumbing
         // ------------------------------------------------------------------
 
-        private static ulong Limb(Random rng) => (uint)rng.Next() | ((ulong)rng.Next() << 32);
+        // Three draws, not two: Random.Next() is non-negative, so each 32-bit half has its
+        // top bit permanently clear. Without the third draw no limb could ever set bit 63,
+        // and carry/borrow fuzzing would silently skip every wrap case.
+        private static ulong Limb(Random rng) => (uint)rng.Next() | ((ulong)rng.Next() << 32) | ((ulong)rng.Next() << 63);
 
         private static void FillRandom(ref Wide21 a, int n, Random rng)
         {
@@ -828,6 +831,33 @@ namespace QuadrupleLib.Tests.Utilities
                 BigInteger modulus = Pow2(64 * 33);
                 Assert.Equal((ea + Pow2(bit)) % modulus, ToBig(ref a, 33));
             }
+
+            // Pin the carry-propagation bug class per residue: the target limb wraps, and the
+            // limb above is all ones so the carry must chain. For k = 0 the wrap lands on
+            // exactly zero; for every other residue it lands on a nonzero value, which a
+            // zero-test carry check would miss.
+            for (int k = 0; k < 64; k++)
+            {
+                Wide33 a = new();
+                a[5] = k switch
+                {
+                    0 => ulong.MaxValue,
+                    63 => 0x8000000000000001UL,
+                    _ => ulong.MaxValue - (1UL << k) + 1,
+                };
+                a[6] = ulong.MaxValue;
+                int bit = 5 * 64 + k;
+                BigInteger ea = ToBig(ref a, 33);
+                WideInt.AddBit(ref a, bit);
+                Assert.Equal((ea + Pow2(bit)) % Pow2(64 * 33), ToBig(ref a, 33));
+            }
+
+            // Bits beyond the buffer are a no-op.
+            Wide33 ab = new();
+            FillRandom(ref ab, 33, rng);
+            BigInteger eb = ToBig(ref ab, 33);
+            WideInt.AddBit(ref ab, 64 * 33);
+            Assert.Equal(eb, ToBig(ref ab, 33));
 
             // Carry chain through the top of the buffer.
             Wide33 aa = new();

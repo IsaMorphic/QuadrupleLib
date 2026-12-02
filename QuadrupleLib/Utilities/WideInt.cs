@@ -34,8 +34,11 @@ namespace QuadrupleLib.Utilities;
 /// may write into their own source; <c>MulWide2</c>
 /// requires the product buffer to be disjoint from the multiplicand; <c>DivWide</c>
 /// requires the quotient, remainder and scratch buffers to be disjoint from the
-/// dividend and divisor. Widths are caller-supplied logical lengths; buffers must
-/// have at least the documented capacity for the operation (see each method).
+/// dividend and divisor; <c>DivSmall</c>'s quotient may alias the dividend (the
+/// dividend itself is never written); <c>DivPow2</c>'s scratch must be disjoint
+/// from the divisor and the remainder window. Widths are caller-supplied logical
+/// lengths; buffers must have at least the documented capacity for the operation
+/// (see each method).
 /// </summary>
 internal static class WideInt
 {
@@ -721,6 +724,91 @@ internal static class WideInt
     }
 
     /// <summary>
+    /// Division by a single 64-bit divisor: a (na limbs) / d -> q (nq &gt;= na
+    /// limbs) and r (the remainder, &lt; d). Requires 0 &lt; d &lt; 2^31: each
+    /// limb is divided in two 32-bit sub-steps, and the bound keeps every
+    /// intermediate &lt; 2^63, so the plain hardware division is bit-identical
+    /// under signed or unsigned interpretation (ILGPU maps ulong to MSL's
+    /// signed long). The quotient buffer may alias the dividend (each limb is
+    /// read before it is written); the dividend is never modified. If nq &gt; na
+    /// the caller zeros the top quotient limbs first.
+    /// </summary>
+    public static void DivSmall(ref Wide272 a, int na, ulong d, ref Wide272 q, int nq, out ulong r)
+    {
+        const ulong M32 = 0xFFFFFFFFUL;
+        ulong rem = 0UL;
+        for (int i = na - 1; i >= 0; i--)
+        {
+            ulong ai = a[i];
+            ulong v1 = (rem << 32) | (ai >> 32);
+            ulong q1 = v1 / d;
+            rem = v1 - q1 * d;
+            ulong v2 = (rem << 32) | (ai & M32);
+            ulong q2 = v2 / d;
+            rem = v2 - q2 * d;
+            q[i] = (q1 << 32) | q2;
+        }
+        r = rem;
+    }
+
+    /// <summary>
+    /// Streaming division of 2^k by a wide divisor: q = floor(2^k / d),
+    /// capturing the low <paramref name="nTail"/> quotient limbs in
+    /// <paramref name="qTail"/>; on return <paramref name="rem"/> holds
+    /// 2^k mod d (nd + 1 limbs). Requires d &gt; 0 with d[nd-1] &gt;= 2^63
+    /// (normalized) and k &gt;= 0; the caller zeros rem (nd + 1 limbs) and
+    /// qTail (nTail limbs) first. The scratch buffer (nd + 2 limbs) must be
+    /// disjoint from d and rem. The dividend is never materialized: it is a
+    /// single 1 bit, brought down one limb per step, so the working set is
+    /// d + rem + scratch regardless of k. Quotient limbs at positions
+    /// &gt;= nTail are discarded as they are produced.
+    /// </summary>
+    public static void DivPow2(ref Wide272 d, int nd, int k, ref Wide272 rem, ref Wide272 scratch, ref Wide272 qTail, int nTail)
+    {
+        int topLimb = k / 64;
+        ulong topBit = 1UL << (k & 63);
+        for (int i = topLimb; i >= 0; i--)
+        {
+            // Bring down: window = rem * 2^64 + dividend[i] (the dividend is a
+            // single 1 bit, so the brought-down limb is topBit or 0).
+            for (int j = nd; j >= 1; j--) rem[j] = rem[j - 1];
+            rem[0] = i == topLimb ? topBit : 0UL;
+
+            // Knuth estimate: q <= mu <= q + 2. When the window's top limb
+            // ties or exceeds the divisor's top limb the digit is exactly
+            // 2^64 - 1 (the window then lies in [v_top * B^n, B^(n+1))), so
+            // the tie clamp is exact, not just a bound.
+            ulong qv;
+            if (LtU(d[nd - 1], rem[nd]) || rem[nd] == d[nd - 1])
+                qv = ulong.MaxValue;
+            else
+                qv = DivRem128By64Top(rem[nd], rem[nd - 1], d[nd - 1]);
+
+            MulWide2(ref d, nd, qv, 0UL, ref scratch, nd + 2);
+            for (int t = 0; t < 4; t++)
+            {
+                if (CompareWide(ref scratch, nd + 1, ref rem, nd + 1) <= 0) break;
+                qv--;
+                MulWide2(ref d, nd, qv, 0UL, ref scratch, nd + 2);
+            }
+
+            if (i < nTail) qTail[i] = qv;
+
+            // rem = window - qv*d (in place, ascending; the correction loop
+            // guarantees qv*d <= window, so the final borrow is 0 and the
+            // invariant 0 <= rem < d is restored).
+            ulong borrow = 0UL;
+            for (int j = 0; j <= nd; j++)
+            {
+                ulong rj = rem[j];
+                ulong sj = scratch[j];
+                rem[j] = rj - sj - borrow;
+                borrow = (LtU(rj, sj) || (borrow != 0UL && rj == sj)) ? 1UL : 0UL;
+            }
+        }
+    }
+
+    /// <summary>
     /// One width-preserving Newton step for the integer square root:
     /// x <- (x + floor(n / x)) / 2. n: nn limbs (nn &lt;= 543: the n buffer
     /// needs one spare limb, as in <see cref="DivWide"/>), x/q: nx/nq limbs,
@@ -854,8 +942,105 @@ internal static class WideInt
         p[na + 1] += carry;
     }
 
+    /// <summary>p = a * b, schoolbook (a: na limbs, b: nb limbs, p: np limbs with np >= na + nb; p must not alias a or b).</summary>
+    public static void MulWide(ref Wide21 a, int na, ref Wide21 b, int nb, ref Wide21 p, int np)
+    {
+        for (int i = 0; i < np; i++) p[i] = 0UL;
+        for (int i = 0; i < na; i++)
+        {
+            // Amount owed to the next slot: carry (low 64 bits) plus carryHi
+            // (its 2^64 digit, 0..2); the high half of each partial product
+            // flows to the NEXT slot (see the Wide272 overload).
+            ulong carry = 0UL;
+            ulong carryHi = 0UL;
+            for (int j = 0; j < nb; j++)
+            {
+                ulong p0, p1;
+                Mul64x64(a[i], b[j], out p0, out p1);
+                ulong s = p[i + j] + p0;
+                ulong c = LtU(s, p[i + j]) ? 1UL : 0UL;
+                s += carry;
+                c += LtU(s, carry) ? 1UL : 0UL;
+                s += carryHi;
+                c += LtU(s, carryHi) ? 1UL : 0UL;
+                p[i + j] = s;
+                ulong nc = p1 + c;
+                carryHi = LtU(nc, p1) ? (LtU(nc, p1 - 1) ? 2UL : 1UL) : 0UL;
+                carry = nc;
+            }
+            for (int j = nb; j < np - i; j++)
+            {
+                ulong s = p[i + j] + carry;
+                ulong c = LtU(s, carry) ? 1UL : 0UL;
+                s += carryHi;
+                c += LtU(s, carryHi) ? 1UL : 0UL;
+                carryHi = 0UL;
+                p[i + j] = s;
+                carry = c;
+                if (carry == 0UL) break;
+            }
+        }
+    }
+
+    /// <summary>p = a * b, schoolbook (a: na limbs, b: nb limbs, p: np limbs with np >= na + nb; p must not alias a or b).</summary>
+    public static void MulWide(ref Wide33 a, int na, ref Wide33 b, int nb, ref Wide33 p, int np)
+    {
+        for (int i = 0; i < np; i++) p[i] = 0UL;
+        for (int i = 0; i < na; i++)
+        {
+            // Amount owed to the next slot: carry (low 64 bits) plus carryHi
+            // (its 2^64 digit, 0..2); the high half of each partial product
+            // flows to the NEXT slot (see the Wide272 overload).
+            ulong carry = 0UL;
+            ulong carryHi = 0UL;
+            for (int j = 0; j < nb; j++)
+            {
+                ulong p0, p1;
+                Mul64x64(a[i], b[j], out p0, out p1);
+                ulong s = p[i + j] + p0;
+                ulong c = LtU(s, p[i + j]) ? 1UL : 0UL;
+                s += carry;
+                c += LtU(s, carry) ? 1UL : 0UL;
+                s += carryHi;
+                c += LtU(s, carryHi) ? 1UL : 0UL;
+                p[i + j] = s;
+                ulong nc = p1 + c;
+                carryHi = LtU(nc, p1) ? (LtU(nc, p1 - 1) ? 2UL : 1UL) : 0UL;
+                carry = nc;
+            }
+            for (int j = nb; j < np - i; j++)
+            {
+                ulong s = p[i + j] + carry;
+                ulong c = LtU(s, carry) ? 1UL : 0UL;
+                s += carryHi;
+                c += LtU(s, carryHi) ? 1UL : 0UL;
+                carryHi = 0UL;
+                p[i + j] = s;
+                carry = c;
+                if (carry == 0UL) break;
+            }
+        }
+    }
+
     /// <summary>Left shift by <paramref name="bits"/> (s: ns limbs; s may alias a; descending walk, in-place safe for any bit count).</summary>
     public static void ShiftLeft(ref Wide21 a, int na, int bits, ref Wide21 s, int ns)
+    {
+        int wordShift = bits / 64;
+        int bitShift = bits % 64;
+        for (int i = ns - 1; i >= 0; i--)
+        {
+            ulong lo = 0UL, hi = 0UL;
+            int src = i - wordShift;
+            // Separate guards: the lo part needs src in range, but the hi
+            // part spills from the top limb (src == na) as well.
+            if (src >= 0 && src < na) lo = a[src] << bitShift;
+            if (src >= 1 && src <= na) hi = bitShift == 0 ? 0UL : a[src - 1] >> (64 - bitShift);
+            s[i] = lo | hi;
+        }
+    }
+
+    /// <summary>Left shift by <paramref name="bits"/> (s: ns limbs; s may alias a; descending walk, in-place safe for any bit count).</summary>
+    public static void ShiftLeft(ref Wide33 a, int na, int bits, ref Wide33 s, int ns)
     {
         int wordShift = bits / 64;
         int bitShift = bits % 64;
@@ -935,6 +1120,34 @@ internal static class WideInt
         return found ? lz : na * 64;
     }
 
+    /// <summary>Number of leading zero bits across the low <paramref name="na"/> limbs.</summary>
+    public static int LeadingZeroCount(ref Wide33 a, int na)
+    {
+        int lz = 0;
+        bool found = false;
+        for (int i = na - 1; i >= 0 && !found; i--)
+        {
+            ulong w = a[i];
+            if (w != 0UL)
+            {
+                found = true;
+                int b = 0;
+                if ((w >> 32) == 0UL) { b += 32; w = w << 32; }
+                if ((w >> 48) == 0UL) { b += 16; w = w << 16; }
+                if ((w >> 56) == 0UL) { b += 8; w = w << 8; }
+                if ((w >> 60) == 0UL) { b += 4; w = w << 4; }
+                if ((w >> 62) == 0UL) { b += 2; w = w << 2; }
+                if ((w >> 63) == 0UL) b += 1;
+                lz += b;
+            }
+            else
+            {
+                lz += 64;
+            }
+        }
+        return found ? lz : na * 64;
+    }
+
     /// <summary>
     /// dest += (w3:w2:w1:w0) &lt;&lt; bitOffset, in place (the 256-bit addend spans at
     /// most five destination limbs). Returns true iff bits fell off the top of the
@@ -971,17 +1184,22 @@ internal static class WideInt
         return carry != 0UL;
     }
 
-    /// <summary>Sets bit <paramref name="bit"/> (propagating the carry if it was already set).</summary>
+    /// <summary>Adds 2^<paramref name="bit"/>, propagating the carry through the buffer.</summary>
     public static void AddBit(ref Wide33 a, int bit)
     {
         int wi = bit / 64;
         if (wi < 33)
         {
+            // Detect the carry with LtU, not by testing the result for zero: a wrap of
+            // 2^(bit % 64) can land on any value, zero is just one of them.
+            ulong carry = 1UL << (bit % 64);
             for (int i = wi; i < 33; i++)
             {
-                ulong w = a[i] + (i == wi ? 1UL << (bit % 64) : 1UL);
+                ulong old = a[i];
+                ulong w = old + carry;
                 a[i] = w;
-                if (w != 0UL) break;
+                carry = LtU(w, old) ? 1UL : 0UL;
+                if (carry == 0UL) break;
             }
         }
     }
