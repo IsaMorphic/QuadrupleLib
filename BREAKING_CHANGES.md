@@ -10,7 +10,9 @@ This document covers the release after 0.7.1. Unless a row or bullet names 0.6.3
 Some finite results change in the last digits. They do so for `Tanh` and `Asinh` (§4), for the
 rounding corrections (§5), and for the transcendental functions listed in §6. Other finite results change by more; §2 and §5 list them.
 
-A **double-double** value is an unevaluated sum `hi + lo` of two binary128 values. Sections 4 to 6 use the term.
+The radian trigonometric functions additionally change how they reduce their argument, for accelerators that derive the 2/π constant on the fly (§7). The non-generic `Float128` (the CPU path) is byte-identical to before.
+
+A **double-double** value is an unevaluated sum `hi + lo` of two binary128 values. Sections 4 to 7 use the term.
 
 ## 1. Most NaN results now have the sign bit clear
 
@@ -233,8 +235,9 @@ reduce `x` modulo 2 exactly. `AtanPi` and `Atan2Pi` divide a rounded result by `
 `Sin`, `Cos`, `SinCos`, `Tan`, `SinPi`, `CosPi`, `SinCosPi`, and `TanPi` are computed in double-double arithmetic.
 The argument is reduced to a quadrant and a residual angle `|φ| ≤ π/4`, which a 17-term Taylor series in Horner form
 over 1/k! evaluates (its omitted tails are below 2^-130, `DoubleDoubleOperations.cs`). The radian functions
-(`Sin`, `Cos`, `Tan`, `SinCos`) reduce by a Payne–Hanek step against a 17408-bit table of 2/π, keeping 512 fraction
-bits; the pi variants reduce `x` modulo 2 exactly. The residual is scaled by the double-double value of π/2
+(`Sin`, `Cos`, `Tan`, `SinCos`) reduce by a Payne–Hanek step against a 17408-bit constant of 2/π (the table on the
+CPU path, or an equivalent on-the-fly slice for accelerators that derive it; §7), keeping 512 fraction bits; the pi
+variants reduce `x` modulo 2 exactly. The residual is scaled by the double-double value of π/2
 (relative error below 2^-229). The results are not guaranteed to be correctly rounded. The ulp error is measured
 against independent references at a set of fixed points (including 2^112 and `|x| ≈ 2^1935`, the latter in
 `SinCosOf2To1935MatchesReference`), where it is at most 1 ulp (observed ≤ 0.5 ulp at those points); the wider
@@ -255,6 +258,28 @@ result is not guaranteed to be correctly rounded. The high part of the ln 2 spli
 and for `|x| ≥ 45` use half of `e^|x|`. `Tanh` evaluates `e^(2|x|)`.
 
 Results for these functions can change in the last digits. Speed relative to 0.5.2 has not been measured.
+
+## 7. Trigonometric reduction: the 2/π constant is derived on the fly
+
+The radian functions (`Sin`, `Cos`, `Tan`, `SinCos`) reduce their argument with a Payne–Hanek step against a 17,408-bit constant of 2/π. Before, that constant was a 272-word static table initialized at runtime. A static array cannot be held by a GPU kernel, so the table made the radian functions uncompilable in a kernel (for example under ILGPU). This release derives the constant on the fly instead, for accelerators that cannot hold the table.
+
+Two members are added to `IAccelerator<TAccelerator>`, each with a default implementation, so an existing accelerator compiles unchanged:
+
+| Member | Default | Purpose |
+|--------|---------|---------|
+| `UsesOnTheFlyReduction()` | `true` | selects the on-the-fly reduction over the table |
+| `GetTwoOverPiSlice(int e)` | `TwoOverPiGenerator.GenerateSlice(e)` | supplies the 11-word, 704-bit slice of the constant for exponent `e` |
+
+`DefaultAccelerator` (the CPU path behind the non-generic `Float128`) overrides `UsesOnTheFlyReduction()` to `false` and reads the slice from the table, so the non-generic `Float128` is **byte-identical** to before and the existing test suite is unchanged. The change is additive, not breaking, for the default.
+
+For an accelerator that inherits the on-the-fly default (such as `Float128<SoftwareAccelerator>`), the constant's information has moved from storage to time, and the cost is paid only for large arguments:
+
+- `|x| < 2^383` (≈ 10^115): the argument is reduced against a small fixed set of constants (eight 113-bit chunks of the constant's top and one 256-bit scalar). The cost is ≈ 1–2× the table path.
+- `|x| ≥ 2^383`: the 704-bit slice is regenerated per call (a Machin-series evaluation and a wide division). Measured in a Release build on Apple silicon, the regeneration costs ≈ 0.16 ms at the boundary (≈ 1.6× the table path) and grows quadratically with the exponent, reaching ≈ 100 ms at the maximum finite value (2^16383). The result agrees with the table path to within 1 ulp.
+
+Arguments at or above 2^383 exceed any physical quantity, so this is a rare path: the trade is a slower reduction for inputs no application is likely to pass, in exchange for the radian functions working in a kernel at all. If your accelerator can hold the table and you want the previous speed back for such arguments, override `UsesOnTheFlyReduction()` to return `false`.
+
+On a GPU the regenerated slice occupies a few kilobytes of per-thread local memory (peak ≈ 8.7 KB), which lowers occupancy relative to the table path; that is the price of not storing the table. The pi variants (`SinPi`, `CosPi`, `SinCosPi`, `TanPi`) reduce `x` modulo 2 exactly and do not use the constant, so they are unaffected.
 
 ## Migration guidance
 
@@ -278,6 +303,7 @@ Results for these functions can change in the last digits. Speed relative to 0.5
   example with `IsInfinity` or `IsZero`.
 - `Hypot` no longer returns `+inf` when `x² + y²` overflows but the result does not (§5).
 - `Sin`, `Cos`, `SinCos`, `Tan`, and the pi variants no longer return library NaN for large finite arguments. In 0.6.0, commit `6e0e889` added a guard that returned library NaN for `|x| ≥ 2^112` (radian functions) and where `x · Pi` reached 2^112 (pi variants), because 0.5.2's reduction was inexact and produced wrong values: `Sin(1E+34)` was `−0.9093` (the value is `−0.6861`), `Sin(1E+300)` was `+0` (the sine of a nonzero binary128 value is never zero), and `Tan(1E+34)` was `2.185` (the value is `0.9431`). This release removes the guard: the radian functions use a Payne–Hanek reduction and the pi variants reduce `x` modulo 2 exactly, so every finite argument returns a finite, correctly-reduced value (§2, §6). Code that relied on the 0.6.0 NaN to detect a large argument should test the magnitude instead.
+- The radian functions derive the 2/π reduction constant on the fly for accelerators that inherit the new `IAccelerator.UsesOnTheFlyReduction()` default (`true`), instead of reading the static table. The non-generic `Float128` (CPU) is unchanged. For `Float128<SoftwareAccelerator>` and similar, `Sin`, `Cos`, `Tan`, and `SinCos` of `|x| ≥ 2^383` (≈ 10^115) now regenerate the constant per call: ≈ 1.6× at the boundary, growing to ≈ 100 ms at the maximum finite value, and within 1 ulp of the table result (§7). Override `UsesOnTheFlyReduction()` to `false` to keep the table path.
 - An explicit conversion from `BigInteger` to `UInt256` returns the exact value for `2^128 ≤ n < 2^256`,
   where it threw `OverflowException` (§2).
 - `Parse` of a number whose exponent is beyond the range of the format returns `±inf` or `±0` (§5).
