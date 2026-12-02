@@ -28,9 +28,11 @@ namespace QuadrupleLib.Tests.Math;
 /// <summary>
 /// Verification of the table-free reduction (issue #215, Q4): the on-the-fly engine
 /// (S1 for e &lt; 383, generated slice above) must hold the table engine to one ulp
-/// everywhere, including the dispatch boundary where the two meet; the S1 constants
-/// are provenanced against the table rather than trusted; and the white-box seams
-/// (round-up tie, ProductToDD windows) are pinned with fixtures.
+/// everywhere, including the dispatch boundary where the two meet (apart from the
+/// S1 near-quadrant-boundary case noted in BREAKING_CHANGES §7, which no sampled
+/// argument reaches); the S1 constants are provenanced against the table rather
+/// than trusted; and the white-box seams (round-up tie, ProductToDD windows) are
+/// pinned with fixtures.
 /// </summary>
 public class OnTheFlyReductionTests
 {
@@ -40,7 +42,8 @@ public class OnTheFlyReductionTests
 
     // Decodes a binary128 bit pattern to the exact dyad (mantissa, power of two):
     // value = mantissa * 2^power, mantissa in [2^112, 2^113) for normals, [0, 2^112)
-    // for subnormals; (0, 0) for zero. Throws on infinities and NaNs.
+    // for subnormals; (0, -16494) for zero (the subnormal scale; the zero mantissa
+    // makes the power immaterial to the comparisons). Throws on infinities and NaNs.
     private static (BigInteger Mantissa, int Power) DecodeDyad(UInt128 bits)
     {
         bool negative = (bits >> 127) != UInt128.Zero;
@@ -97,7 +100,9 @@ public class OnTheFlyReductionTests
 
     public static IEnumerable<object[]> S1Exponents()
     {
-        foreach (int e in new[] { 112, 113, 128, 200, 300, 350, 380, 381, 382 })
+        // e < 112 covers |x| < 2^112 (the S1 path also serves these; every value
+        // here is >= 1 > pi/4, so all of them reach the reduction).
+        foreach (int e in new[] { 0, 64, 111, 112, 113, 128, 200, 300, 350, 380, 381, 382 })
         {
             yield return new object[] { e };
         }

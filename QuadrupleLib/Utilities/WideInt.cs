@@ -226,8 +226,12 @@ internal static class WideInt
     }
 
     /// <summary>
-    /// p = a * (dHi * 2^64 + dLo), schoolbook (a: na limbs, p: np limbs with
-    /// np >= na + 2; p must not alias a).
+    /// p = a * (dHi * 2^64 + dLo), schoolbook (a: na limbs, p: np limbs; p must
+    /// not alias a). The product is na + 2 limbs for a nonzero dHi and na + 1
+    /// limbs for dHi == 0, so np &gt;= na + 2 is required for a nonzero dHi and
+    /// np &gt;= na + 1 suffices for dHi == 0. Accesses at or beyond limb np are
+    /// skipped, never performed, so a narrower p cannot read or write out of
+    /// bounds (it simply omits the top product limbs).
     /// </summary>
     public static void MulWide2(ref Wide272 a, int na, ulong dLo, ulong dHi, ref Wide272 p, int np)
     {
@@ -258,14 +262,23 @@ internal static class WideInt
             c2 += LtU(s, c) ? 1UL : 0UL;
             p[i + 1] = s;
 
-            s = p[i + 2] + p2;
-            c = LtU(s, p[i + 2]) ? 1UL : 0UL;
-            s += c2;
-            c += LtU(s, c2) ? 1UL : 0UL;
-            p[i + 2] = s;
-            carry = c;
+            if (i + 2 < np)
+            {
+                s = p[i + 2] + p2;
+                c = LtU(s, p[i + 2]) ? 1UL : 0UL;
+                s += c2;
+                c += LtU(s, c2) ? 1UL : 0UL;
+                p[i + 2] = s;
+                carry = c;
+            }
+            else
+            {
+                // Beyond the declared width: the inter-row carry is provably 0
+                // (above), so skipping the column loses nothing.
+                carry = 0UL;
+            }
         }
-        p[na + 1] += carry;
+        if (na + 1 < np) p[na + 1] += carry;
     }
 
     /// <summary>
@@ -435,11 +448,15 @@ internal static class WideInt
     /// in na-nd+1 limbs), and for na &lt; nd additionally a &lt; d (the quotient is
     /// zero and r = a). Buffer capacities:
     /// q nq &gt;= na + 1 limbs (the quotient occupies q[na-nd] .. q[0]; the top nd
-    /// digits are zero), r nr &gt;= nd limbs, scratch ns &gt;= nd + 1 limbs, and the
-    /// a buffer one spare limb (the normalization shift writes a[na]). The
-    /// q/r/scratch buffers must be disjoint from a and d. a and d are restored
-    /// to their original values on return (the Knuth D normalization is
-    /// internal); only q and r carry the result.
+    /// digits are zero; the write is bounds-guarded against nq, so a narrower q
+    /// drops only those provably-zero digits), r nr &gt;= nd limbs, scratch
+    /// ns &gt;= nd + 1 limbs (the d*mu product is nd + 1 limbs), and the a buffer
+    /// one spare limb (the normalization shift writes a[na]). In the fixed
+    /// 272-limb buffers that requires nd &lt;= 271 and nq &lt;= 272; the quotient
+    /// write is bounds-guarded, so any na &lt;= 543 is safe provided the quotient
+    /// fits (na &lt;= nd + nq - 1). The q/r/scratch buffers must be disjoint from
+    /// a and d. a and d are restored to their original values on return (the
+    /// Knuth D normalization is internal); only q and r carry the result.
     /// </summary>
     public static void DivWide(ref Wide544 a, int na, ref Wide272 d, int nd, ref Wide272 q, int nq, ref Wide272 r, int nr, ref Wide272 scratch, int ns)
     {
@@ -500,7 +517,7 @@ internal static class WideInt
                     mu--;
                 }
 
-                q[i] = mu;
+                if (i < nq) q[i] = mu;
 
                 // New rolling remainder = (window - mu*d) mod B^nd, where window
                 // = r*B + a[i] (the bring-down): a[i] enters at the bottom and
@@ -775,9 +792,13 @@ internal static class WideInt
             rem[0] = i == topLimb ? topBit : 0UL;
 
             // Knuth estimate: q <= mu <= q + 2. When the window's top limb
-            // ties or exceeds the divisor's top limb the digit is exactly
-            // 2^64 - 1 (the window then lies in [v_top * B^n, B^(n+1))), so
-            // the tie clamp is exact, not just a bound.
+            // ties the divisor's top limb (the "exceeds" case is unreachable:
+            // the invariant rem < d keeps the window's top limb <= the
+            // divisor's; it is kept defensively) the window is (d - eps) * B +
+            // a[i] with 1 <= eps < 2^(64*(nd-1)), and since the normalized
+            // divisor is >= 2^63 * 2^(64*(nd-1)) the digit is 2^64 - 1 or
+            // 2^64 - 2, so clamping to 2^64 - 1 is a valid estimate; the
+            // correction loop below removes any overage.
             ulong qv;
             if (LtU(d[nd - 1], rem[nd]) || rem[nd] == d[nd - 1])
                 qv = ulong.MaxValue;
@@ -812,7 +833,10 @@ internal static class WideInt
     /// One width-preserving Newton step for the integer square root:
     /// x <- (x + floor(n / x)) / 2. n: nn limbs (nn &lt;= 543: the n buffer
     /// needs one spare limb, as in <see cref="DivWide"/>), x/q: nx/nq limbs,
-    /// r/scratch as for <see cref="DivWide"/>. The caller seeds x (&gt; 0) and
+    /// r/scratch as for <see cref="DivWide"/>. q must hold the quotient
+    /// (nn - nxTrue + 1 limbs; the write is bounds-guarded as in
+    /// <see cref="DivWide"/>, so a narrower q silently truncates it). The
+    /// caller seeds x (&gt; 0) and
     /// chooses the iteration count (width-doubling schedule); convergence to
     /// floor(sqrt(n)) is the caller's responsibility (with a final correction
     /// check). x may carry leading-zero limbs (a shrinking iterate in a fixed
@@ -904,7 +928,7 @@ internal static class WideInt
         return borrow != 0UL;
     }
 
-    /// <summary>p = a * (dHi * 2^64 + dLo) (a: na limbs, p: np limbs with np >= na + 2; p must not alias a).</summary>
+    /// <summary>p = a * (dHi * 2^64 + dLo) (a: na limbs, p: np limbs; p must not alias a). The product is na + 2 limbs for a nonzero dHi and na + 1 limbs for dHi == 0, so np &gt;= na + 2 is required for a nonzero dHi and np &gt;= na + 1 suffices for dHi == 0. Accesses at or beyond limb np are skipped, never performed (see the Wide272 overload).</summary>
     public static void MulWide2(ref Wide21 a, int na, ulong dLo, ulong dHi, ref Wide21 p, int np)
     {
         for (int i = 0; i < np; i++) p[i] = 0UL;
@@ -932,14 +956,23 @@ internal static class WideInt
             c2 += LtU(s, c) ? 1UL : 0UL;
             p[i + 1] = s;
 
-            s = p[i + 2] + p2;
-            c = LtU(s, p[i + 2]) ? 1UL : 0UL;
-            s += c2;
-            c += LtU(s, c2) ? 1UL : 0UL;
-            p[i + 2] = s;
-            carry = c;
+            if (i + 2 < np)
+            {
+                s = p[i + 2] + p2;
+                c = LtU(s, p[i + 2]) ? 1UL : 0UL;
+                s += c2;
+                c += LtU(s, c2) ? 1UL : 0UL;
+                p[i + 2] = s;
+                carry = c;
+            }
+            else
+            {
+                // Beyond the declared width: the inter-row carry is provably 0
+                // (above), so skipping the column loses nothing.
+                carry = 0UL;
+            }
         }
-        p[na + 1] += carry;
+        if (na + 1 < np) p[na + 1] += carry;
     }
 
     /// <summary>p = a * b, schoolbook (a: na limbs, b: nb limbs, p: np limbs with np >= na + nb; p must not alias a or b).</summary>

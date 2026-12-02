@@ -146,9 +146,10 @@ public partial struct Float128<TAccelerator>
         }
         else
         {
-            // e < 383 (|x| < 2^384): the S1 error |x| * 2^-895 * (pi/2) stays below 2^-511, so the
-            // reduced argument matches the table path to within one ulp; above that the slice path
-            // takes over (its cost is flat in e, the S1 error is not).
+            // e < 383 (|x| < 2^384): the S1 error |x| * 2^-895 * (pi/2) stays below 2^-510, so the
+            // reduced argument matches the table path to within one ulp; above that the S1 error
+            // would grow past the budget, so the slice path takes over (its cost grows with e,
+            // unlike S1's).
             int e = x.Exponent;
             if (e < 383)
             {
@@ -234,14 +235,16 @@ public partial struct Float128<TAccelerator>
     // C = T >> 16512 is the top 896 bits of the table (C * 2^-896 = 2/pi - delta, |delta| < 2^-895).
     // For x = m * 2^(e - 112):
     //   A_int = m * C                     (<= 2^1009, 16 limbs)
-    //   n     = (A_int + 2^(1007 - e)) >> (1008 - e) = round(x * 2/pi + x * delta)
+    //   n     = (A_int + 2^(1007 - e)) >> (1008 - e) = round(x * 2/pi - x * delta)
     //   F     = A_int - n * 2^(1008 - e)  (signed; |F| < 2^(1007 - e), a nonzero integer)
-    //   r     = F * (pi/2) * 2^(e - 1008) = |F| * K * 2^(e - 1234) * (1 + O(2^-450))
-    // where K = round((pi/2) * 2^226); the final scaling is a leading-bit window converted to a
-    // double-double (ProductToDD). The path-specific error (|x| * |delta| * (pi/2) + |r| * 2^-450)
-    // is < 2^-510 for e < 383, so the reduced argument matches the table path to within one ulp of
-    // the final float128 rounding. The round is unambiguous (v2(m * C) <= 112 < 1007 - e, so q is
-    // never a half-integer tie) and F != 0 (m * C is not divisible by 2^(1008 - e)).
+    //   r     = F * (pi/2) * 2^(e - 1008) = |F| * K * 2^(e - 1234) * (1 + O(2^-224))
+    // where K = round((pi/2) * 2^226) (relative 2^-225); the final scaling is a leading-bit
+    // window converted to a double-double (ProductToDD, relative 2^-225). The two add to a
+    // relative error < 2^-224 of the remainder, and the path-specific error
+    // (|x| * |delta| * (pi/2) + |r| * 2^-224) is < 2^-223 for e < 383, so the reduced argument
+    // matches the table path to within one ulp of the final float128 rounding. The round is
+    // unambiguous (v2(m * C) <= 112 < 1007 - e, so q is never a half-integer tie) and F != 0
+    // (m * C is not divisible by 2^(1008 - e)).
     private static (int Quadrant, (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) Remainder) ReduceHalfPiS1(Float128<TAccelerator> x)
     {
         int e = x.Exponent;
@@ -362,7 +365,8 @@ public partial struct Float128<TAccelerator>
     // 512-bit fraction window is bits [114, 626) of
     // m * T'; recovering it from the delta-shifted slice is a right shift by 114 - delta. The
     // generated slice may differ from the table window by a few low bits of unreliably-carried
-    // remainder, all below the reliable zone the reduction consumes.
+    // remainder: the unreliability sits in the slice's lowest 288 bits, which land in the low part
+    // of the consumed window and cannot reach the round-up bit (bit 511) or the quadrant bits.
     private static (int Quadrant, UInt256 W0, UInt256 W1) ReduceHalfPiSlice(Float128<TAccelerator> x, TwoOverPiSlice slice)
     {
         int e = x.Exponent;
