@@ -312,10 +312,11 @@ internal static class WideInt
                 s += carryHi;
                 c += LtU(s, carryHi) ? 1UL : 0UL;
                 p[i + j] = s;
-                // nc = p1 + c with c <= 3 and p1 <= B-2, so it wraps only if c >= 2; c >= 2 needs
-                // carryHi >= 2 entering the pair, which never happens (rows start at 0 and carryHi
-                // is set only on a wrap). The double-wrap branch is unreachable; the conservative
-                // form is kept so a future change to the carry bounds stays safe.
+                // nc = p1 + c, with c <= 3 (each of the three adds above contributes at most one
+                // carry) and p1 <= B-2 (a 64x64 high part), so nc <= B+1 < 2B: it wraps at most
+                // once, so carryHi is 0 or 1 and the double-wrap branch below is unreachable. The
+                // conservative two-way form is kept so a future change to the carry bounds stays
+                // safe.
                 ulong nc = p1 + c;
                 carryHi = LtU(nc, p1) ? (LtU(nc, p1 - 1) ? 2UL : 1UL) : 0UL;
                 carry = nc;
@@ -452,9 +453,11 @@ internal static class WideInt
     /// for na &gt;= nd additionally a &lt; d * 2^(64*(na-nd+1)) (the quotient fits
     /// in na-nd+1 limbs), and for na &lt; nd additionally a &lt; d (the quotient is
     /// zero and r = a). Buffer capacities:
-    /// q nq &gt;= na + 1 limbs (the quotient occupies q[na-nd] .. q[0]; the top nd
-    /// digits are zero; the write is bounds-guarded against nq, so a narrower q
-    /// drops only those provably-zero digits), r nr &gt;= nd limbs, scratch
+    /// q nq &gt;= na + 1 limbs (size it to exactly na + 1: the quotient occupies
+    /// q[na-nd] .. q[0] and the nd digits above it are written zero, but any limb
+    /// of q above index na is left as the caller left it); the write is
+    /// bounds-guarded against nq, so a narrower q drops only those provably-zero
+    /// digits), r nr &gt;= nd limbs, scratch
     /// ns &gt;= nd + 1 limbs (the d*mu product is nd + 1 limbs), and the a buffer
     /// one spare limb (the normalization shift writes a[na]). In the fixed
     /// 272-limb buffers that requires nd &lt;= 271 and nq &lt;= 272; the quotient
@@ -723,10 +726,12 @@ internal static class WideInt
             q[i] = mu;
             ulong s0, s1;
             Mul64x64(dLo, mu, out s0, out s1);
-            // Window [rem, ai] - [s1, s0]: the borrow from ai - s0 propagates
-            // into the high limb (rem - s1 - borrow), which is provably 0 after
-            // the correction loop, so the new scalar remainder is just the low
-            // limb with its natural unsigned wraparound - NOT ai - s0 - borrow.
+            // Window [rem, ai] - [s1, s0]: the high limb is rem - s1 - borrow,
+            // where the borrow is 1 iff ai < s0. After the correction loop
+            // dLo*mu <= [rem, ai], so the difference is a proper remainder < dLo
+            // < B and its high limb is exactly 0 (rem - s1 equals the borrow,
+            // 0 or 1). The new scalar remainder is therefore just the low limb
+            // with its natural unsigned wraparound - NOT ai - s0 - borrow.
             rem = ai - s0;
         }
 
