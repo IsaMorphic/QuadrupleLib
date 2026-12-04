@@ -368,6 +368,35 @@ namespace QuadrupleLib.Tests.Utilities
         }
 
         [Fact]
+        public void MulWide_NearMaximalLimbsHitTheCarryCorner()
+        {
+            // The p1 + c corner: p1 <= B-2 (a 64x64 high part) and c <= 3, so nc = p1 + c
+            // <= B+1. Uniform-random limbs never land within a few units of B-1, so pin the
+            // corner deterministically: all limbs B-1 drives p1 to B-2 (the maximum) on every
+            // column. Checked against the exact oracle on every MulWide overload.
+            ulong max = ulong.MaxValue;
+
+            Wide21 a21 = new(), b21 = new(), p21 = new();
+            a21[0] = max; a21[1] = max;
+            b21[0] = max; b21[1] = max;
+            WideInt.MulWide(ref a21, 2, ref b21, 2, ref p21, 5);
+            Assert.Equal(ToBig(ref a21, 2) * ToBig(ref b21, 2), ToBig(ref p21, 5));
+
+            Wide33 a33 = new(), b33 = new(), p33 = new();
+            a33[0] = max; a33[1] = max;
+            b33[0] = max; b33[1] = max;
+            WideInt.MulWide(ref a33, 2, ref b33, 2, ref p33, 5);
+            Assert.Equal(ToBig(ref a33, 2) * ToBig(ref b33, 2), ToBig(ref p33, 5));
+
+            Wide272 a272 = new(), b272 = new();
+            Wide544 p544 = new();
+            a272[0] = max; a272[1] = max;
+            b272[0] = max; b272[1] = max;
+            WideInt.MulWide(ref a272, 2, ref b272, 2, ref p544, 5);
+            Assert.Equal(ToBig(ref a272, 2) * ToBig(ref b272, 2), ToBig(ref p544, 5));
+        }
+
+        [Fact]
         public void ShiftLeft272_MatchesOracle()
         {
             var rng = new Random(9);

@@ -297,7 +297,7 @@ internal static class WideInt
         for (int i = 0; i < na; i++)
         {
             // Amount owed to the next slot: carry (low 64 bits) plus carryHi
-            // (its 2^64 digit, 0..2). Each 128-bit partial product contributes
+            // (its 2^64 digit, 0..1). Each 128-bit partial product contributes
             // its high half here, so the high half flows to the NEXT slot;
             // folding it into the current slot would corrupt every limb.
             ulong carry = 0UL;
@@ -315,11 +315,11 @@ internal static class WideInt
                 p[i + j] = s;
                 // nc = p1 + c, with c <= 3 (each of the three adds above contributes at most one
                 // carry) and p1 <= B-2 (a 64x64 high part), so nc <= B+1 < 2B: it wraps at most
-                // once, so carryHi is 0 or 1 and the double-wrap branch below is unreachable. The
-                // conservative two-way form is kept so a future change to the carry bounds stays
-                // safe.
+                // once, so its 2^64 digit is 1 on a wrap and 0 otherwise. In practice the wrap
+                // never occurs: p1 = B-2 forces a[i] * b[j] = (B-1)^2, whose low part p0 = 1
+                // caps c at 1, so nc <= B-1 and carryHi stays 0.
                 ulong nc = p1 + c;
-                carryHi = LtU(nc, p1) ? (LtU(nc, p1 - 1) ? 2UL : 1UL) : 0UL;
+                carryHi = LtU(nc, p1) ? 1UL : 0UL;
                 carry = nc;
             }
             for (int j = nb; j < np - i; j++)
@@ -1021,7 +1021,7 @@ internal static class WideInt
         for (int i = 0; i < na; i++)
         {
             // Amount owed to the next slot: carry (low 64 bits) plus carryHi
-            // (its 2^64 digit, 0..2); the high half of each partial product
+            // (its 2^64 digit, 0..1); the high half of each partial product
             // flows to the NEXT slot (see the Wide272 overload).
             ulong carry = 0UL;
             ulong carryHi = 0UL;
@@ -1037,7 +1037,7 @@ internal static class WideInt
                 c += LtU(s, carryHi) ? 1UL : 0UL;
                 p[i + j] = s;
                 ulong nc = p1 + c;
-                carryHi = LtU(nc, p1) ? (LtU(nc, p1 - 1) ? 2UL : 1UL) : 0UL;
+                carryHi = LtU(nc, p1) ? 1UL : 0UL;
                 carry = nc;
             }
             for (int j = nb; j < np - i; j++)
@@ -1061,7 +1061,7 @@ internal static class WideInt
         for (int i = 0; i < na; i++)
         {
             // Amount owed to the next slot: carry (low 64 bits) plus carryHi
-            // (its 2^64 digit, 0..2); the high half of each partial product
+            // (its 2^64 digit, 0..1); the high half of each partial product
             // flows to the NEXT slot (see the Wide272 overload).
             ulong carry = 0UL;
             ulong carryHi = 0UL;
@@ -1077,7 +1077,7 @@ internal static class WideInt
                 c += LtU(s, carryHi) ? 1UL : 0UL;
                 p[i + j] = s;
                 ulong nc = p1 + c;
-                carryHi = LtU(nc, p1) ? (LtU(nc, p1 - 1) ? 2UL : 1UL) : 0UL;
+                carryHi = LtU(nc, p1) ? 1UL : 0UL;
                 carry = nc;
             }
             for (int j = nb; j < np - i; j++)
