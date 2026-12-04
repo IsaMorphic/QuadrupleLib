@@ -146,7 +146,7 @@ public partial struct Float128<TAccelerator>
         }
         else
         {
-            // e < 383 (|x| < 2^384): the S1 error |x| * 2^-895 * (pi/2) stays below 2^-510, so the
+            // e < 383 (|x| < 2^383): the S1 error |x| * 2^-895 * (pi/2) stays below 2^-510, so the
             // reduced argument matches the table path to within one ulp; above that the S1 error
             // would grow past the budget, so the slice path takes over (its cost grows with e,
             // unlike S1's).
@@ -230,7 +230,7 @@ public partial struct Float128<TAccelerator>
         return (quadrant, remainder);
     }
 
-    // S1 Cody-Waite stage: the table-free reduction for e < 383 (|x| < 2^384).
+    // S1 Cody-Waite stage: the table-free reduction for e < 383 (|x| < 2^383).
     //
     // C = T >> 16512 is the top 896 bits of the table (C * 2^-896 = 2/pi - delta, |delta| < 2^-895).
     // For x = m * 2^(e - 112):

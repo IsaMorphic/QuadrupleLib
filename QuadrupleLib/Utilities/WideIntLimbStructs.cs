@@ -1,5 +1,5 @@
 /*
- *  Copyright 2024-2026 Chosen Few Software
+ *  Copyright 2026 Chosen Few Software
  *  This file is part of QuadrupleLib.
  *
  *  QuadrupleLib is free software: you can redistribute it and/or modify
@@ -24,9 +24,15 @@
 namespace QuadrupleLib.Utilities
 {
 
+    /// <summary>
+    /// The 11-word little-endian 704-bit slice of 2/π for a given exponent, supplied by
+    /// <c>IAccelerator&lt;T&gt;.GetTwoOverPiSlice</c> to the on-the-fly reduction. Word <c>i</c>
+    /// holds bit range [64i, 64(i+1)); <c>L000</c> is the least-significant word. See
+    /// <c>TwoOverPiGenerator</c> for how the slice is derived.
+    /// </summary>
 unsafe public struct TwoOverPiSlice
 {
-    public ulong L000;
+    public ulong L000;   // least-significant word (bits [0, 64))
     public ulong L001;
     public ulong L002;
     public ulong L003;

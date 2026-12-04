@@ -1,5 +1,5 @@
 /*
- *  Copyright 2024-2026 Chosen Few Software
+ *  Copyright 2026 Chosen Few Software
  *  This file is part of QuadrupleLib.
  *
  *  QuadrupleLib is free software: you can redistribute it and/or modify
@@ -39,6 +39,11 @@ namespace QuadrupleLib.Utilities;
 /// from the divisor and the remainder window. Widths are caller-supplied logical
 /// lengths; buffers must have at least the documented capacity for the operation
 /// (see each method).
+///
+/// Inline comments state the load-bearing invariants (carry bounds, aliasing, the
+/// ILGPU comparison rationale) rather than narrating each step. This is deliberately
+/// denser than the repository's short step-label style: the wide-integer arithmetic is
+/// subtle, and the invariant statements guard against silent corruption.
 /// </summary>
 internal static class WideInt
 {

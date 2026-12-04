@@ -127,6 +127,9 @@ public sealed class DefaultAccelerator :
         return false;
     }
 
+    // Unreachable in production: UsesOnTheFlyReduction is false, so the dispatch
+    // always takes the table path above. Kept as a test-only seam so tests can
+    // compare the table-derived slice against the on-the-fly generator's.
     static TwoOverPiSlice IAccelerator<DefaultAccelerator>.GetTwoOverPiSlice(int e)
     {
         // Table word (first + i) is the delta-aligned slice word i (see

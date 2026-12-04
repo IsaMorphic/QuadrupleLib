@@ -1,5 +1,5 @@
 /*
- *  Copyright 2024-2026 Chosen Few Software
+ *  Copyright 2026 Chosen Few Software
  *  This file is part of QuadrupleLib.
  *
  *  QuadrupleLib is free software: you can redistribute it and/or modify
@@ -20,6 +20,7 @@ using System.Globalization;
 using System.Numerics;
 using QuadrupleLib;
 using QuadrupleLib.Accelerators;
+using QuadrupleLib.Tests;
 using QuadrupleLib.Utilities;
 using Xunit;
 
@@ -32,7 +33,10 @@ namespace QuadrupleLib.Tests.Math;
 /// S1 near-quadrant-boundary case noted in BREAKING_CHANGES §7, which no sampled
 /// argument reaches); the S1 constants are provenanced against the table rather
 /// than trusted; and the white-box seams (round-up tie, ProductToDD windows) are
-/// pinned with fixtures.
+/// pinned with fixtures. The class is concrete rather than the <c>XTests&lt;TAccelerator&gt;</c>
+/// two-subclass pattern because its core comparisons pair the two accelerators on one
+/// argument; the on-the-fly path's absolute correctness against an independent reference
+/// is additionally covered by the generic <c>TrigonometryTests_SoftwareAccelerator</c>.
 /// </summary>
 public class OnTheFlyReductionTests
 {
@@ -110,12 +114,12 @@ public class OnTheFlyReductionTests
 
     [Theory]
     [MemberData(nameof(S1Exponents))]
-    public void S1MatchesTableWithinOneUlp(int e)
+    public void S1AgainstTableIsWithinOneUlp(int e)
     {
         var rng = new Random(e);
         for (int i = 0; i < 3; i++)
         {
-            (Float128<SoftwareAccelerator> soft, Float128<DefaultAccelerator> table) = PairedArg(e, rng);
+            (Float128<SoftwareAccelerator> soft, Float128<DefaultAccelerator> table) = PairedArg(e, rng, negative: i % 2 == 1);
             var (ss, sc) = Float128<SoftwareAccelerator>.SinCos(soft);
             var (ts, tc) = Float128<DefaultAccelerator>.SinCos(table);
             AssertWithinUlps(RawStorage<SoftwareAccelerator>.Bits(ss), RawStorage<DefaultAccelerator>.Bits(ts), 1);
@@ -137,12 +141,12 @@ public class OnTheFlyReductionTests
 
     [Theory]
     [MemberData(nameof(SliceExponents))]
-    public void SliceMatchesTableWithinOneUlp(int e)
+    public void SliceAgainstTableIsWithinOneUlp(int e)
     {
         var rng = new Random(e);
         for (int i = 0; i < 2; i++)
         {
-            (Float128<SoftwareAccelerator> soft, Float128<DefaultAccelerator> table) = PairedArg(e, rng);
+            (Float128<SoftwareAccelerator> soft, Float128<DefaultAccelerator> table) = PairedArg(e, rng, negative: i % 2 == 1);
             var (ss, sc) = Float128<SoftwareAccelerator>.SinCos(soft);
             var (ts, tc) = Float128<DefaultAccelerator>.SinCos(table);
             AssertWithinUlps(RawStorage<SoftwareAccelerator>.Bits(ss), RawStorage<DefaultAccelerator>.Bits(ts), 1);
@@ -163,13 +167,34 @@ public class OnTheFlyReductionTests
         {
             for (int i = 0; i < 10; i++)
             {
-                (Float128<SoftwareAccelerator> soft, Float128<DefaultAccelerator> table) = PairedArg(e, rng);
+                (Float128<SoftwareAccelerator> soft, Float128<DefaultAccelerator> table) = PairedArg(e, rng, negative: i % 2 == 1);
                 var (ss, sc) = Float128<SoftwareAccelerator>.SinCos(soft);
                 var (ts, tc) = Float128<DefaultAccelerator>.SinCos(table);
                 AssertWithinUlps(RawStorage<SoftwareAccelerator>.Bits(ss), RawStorage<DefaultAccelerator>.Bits(ts), 1);
                 AssertWithinUlps(RawStorage<SoftwareAccelerator>.Bits(sc), RawStorage<DefaultAccelerator>.Bits(tc), 1);
             }
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Independent reference: the on-the-fly path checked against values computed
+    // outside the library (mpmath, 4096-bit), not against the table path. Pins the
+    // absolute correctness of the software engine at the S1/slice dispatch; the
+    // broader independent coverage (2^112, 2^1935, pi/2) lives in the generic
+    // TrigonometryTests_SoftwareAccelerator.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void SoftwarePathMatchesIndependentReferenceAcrossDispatch()
+    {
+        // 2^382 takes the S1 path (e < 383); 2^383 takes the slice path (e >= 383).
+        var (s382, c382) = Float128<SoftwareAccelerator>.SinCos(Float128<SoftwareAccelerator>.ScaleB(Float128<SoftwareAccelerator>.One, 382));
+        AssertX.WithinUlps(Float128<SoftwareAccelerator>.Parse("-0.92498112901588253123679606240721182456276740164871578210797"), s382, 2);
+        AssertX.WithinUlps(Float128<SoftwareAccelerator>.Parse("0.380013040519010709975632483342871075068216699621606263067324"), c382, 2);
+
+        var (s383, c383) = Float128<SoftwareAccelerator>.SinCos(Float128<SoftwareAccelerator>.ScaleB(Float128<SoftwareAccelerator>.One, 383));
+        AssertX.WithinUlps(Float128<SoftwareAccelerator>.Parse("-0.703009782520065682925570264560753098249576131233036166866344"), s383, 2);
+        AssertX.WithinUlps(Float128<SoftwareAccelerator>.Parse("-0.711180178070993448699662062189684610224460746217561515104131"), c383, 2);
     }
 
     // ------------------------------------------------------------------
@@ -342,9 +367,10 @@ public class OnTheFlyReductionTests
     [Fact]
     public void ProductToDD_TopBitBetween112And225()
     {
-        // p = 2^100: both windows collapse onto the same 113 bits
-        var (hi, lo) = ProductToDD(0UL, 1UL << 36);
-        Assert.Equal(PowerOfTwoBits(1000 - 1134), RawStorage<DefaultAccelerator>.Bits(hi));
+        // p = 2^150: leading bit in [112, 225), so shiftHi = 150 - 112 = 38 > 0 and shiftLo = 0;
+        // the single 113-bit window anchors on the leading bit and the lo part is zero.
+        var (hi, lo) = ProductToDD(0UL, 0UL, 1UL << 22);
+        Assert.Equal(PowerOfTwoBits(1000 - 1084), RawStorage<DefaultAccelerator>.Bits(hi));
         Assert.Equal(UInt128.Zero, RawStorage<DefaultAccelerator>.Bits(lo));
     }
 
