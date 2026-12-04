@@ -874,7 +874,9 @@ internal static class WideInt
     /// needs one spare limb, as in <see cref="DivWide"/>), x/q: nx/nq limbs,
     /// r/scratch as for <see cref="DivWide"/>. q must hold the quotient
     /// (nn - nxTrue + 1 limbs; the write is bounds-guarded as in
-    /// <see cref="DivWide"/>, so a narrower q silently truncates it). The
+    /// <see cref="DivWide"/>, so a narrower q silently truncates it; a wider
+    /// q must be zeroed, since DivWide leaves the surplus limbs untouched and
+    /// the addition below reads all nq). The
     /// caller seeds x (&gt; 0) and
     /// chooses the iteration count (width-doubling schedule); convergence to
     /// floor(sqrt(n)) is the caller's responsibility (with a final correction
