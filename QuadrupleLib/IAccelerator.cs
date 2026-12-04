@@ -43,7 +43,10 @@ public interface IAccelerator<TAccelerator>
 
     /// <summary>
     /// The 11-word 2 / pi slice for exponent <paramref name="e"/> (consumed by
-    /// the on-the-fly reduction; see <c>TwoOverPiGenerator</c>).
+    /// the on-the-fly reduction; see <c>TwoOverPiGenerator</c>). Requires
+    /// <c>0 &lt;= e &lt;= 16383</c> (a finite float128 exponent); the dispatch only
+    /// calls it for <c>e &gt;= 383</c>. Throws <see cref="ArgumentOutOfRangeException"/>
+    /// for an out-of-domain exponent.
     /// </summary>
     static virtual TwoOverPiSlice GetTwoOverPiSlice(int e) => TwoOverPiGenerator.GenerateSlice(e);
 }

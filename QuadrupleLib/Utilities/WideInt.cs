@@ -233,10 +233,11 @@ internal static class WideInt
     /// <summary>
     /// p = a * (dHi * 2^64 + dLo), schoolbook (a: na limbs, p: np limbs; p must
     /// not alias a). The product is na + 2 limbs for a nonzero dHi and na + 1
-    /// limbs for dHi == 0, so np &gt;= na + 2 is required for a nonzero dHi and
-    /// np &gt;= na + 1 suffices for dHi == 0. Accesses at or beyond limb np are
-    /// skipped, never performed, so a narrower p cannot read or write out of
-    /// bounds (it simply omits the top product limbs).
+    /// limbs for dHi == 0, so np &gt;= na + 2 is required for a correct result with
+    /// a nonzero dHi (np &gt;= na + 1 suffices when dHi == 0). The p[i + 2] store and
+    /// the final p[na + 1] store are bounds-guarded, but the p[i + 1] store in the
+    /// main loop is not, so np &gt;= na + 1 is a hard minimum to avoid an
+    /// out-of-bounds write; a narrower p is not handled gracefully.
     /// </summary>
     public static void MulWide2(ref Wide272 a, int na, ulong dLo, ulong dHi, ref Wide272 p, int np)
     {

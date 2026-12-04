@@ -12,7 +12,7 @@ rounding corrections (§5), and for the transcendental functions listed in §6. 
 
 The radian trigonometric functions additionally change how they reduce their argument, for accelerators that derive the 2/π constant on the fly (§7). The non-generic `Float128` (the CPU path) is byte-identical to before.
 
-A **double-double** value is an unevaluated sum `hi + lo` of two binary128 values. Sections 4 to 7 use the term.
+A **double-double** value is an unevaluated sum `hi + lo` of two binary128 values. Sections 4 to 6 use the term.
 
 ## 1. Most NaN results now have the sign bit clear
 
@@ -261,7 +261,7 @@ Results for these functions can change in the last digits. Speed relative to 0.5
 
 ## 7. Trigonometric reduction: the 2/π constant is derived on the fly
 
-The radian functions (`Sin`, `Cos`, `Tan`, `SinCos`) reduce their argument with a Payne–Hanek step against a 17,408-bit constant of 2/π. Before, that constant was a 272-word static table initialized at runtime. A static array cannot be held by a GPU kernel, so the table made the radian functions uncompilable in a kernel (for example under ILGPU). This release derives the constant on the fly instead, for accelerators that cannot hold the table. The table path is retained and still compiled for every accelerator; for a table-incapable one the dispatch selects the on-the-fly path, so the table branch is dead and is expected to be eliminated at transpile time (to be confirmed against the target's transpiler).
+The radian functions (`Sin`, `Cos`, `Tan`, `SinCos`) reduce their argument against a 17,408-bit constant of 2/π — by a Cody–Waite stage against its top 896 bits for `|x| < 2^383`, or by a Payne–Hanek step against a 704-bit window for `|x| ≥ 2^383`. Before, that constant was a 272-word static table initialized at runtime. A static array cannot be held by a GPU kernel, so the table made the radian functions uncompilable in a kernel (for example under ILGPU). This release derives the constant on the fly instead, for accelerators that cannot hold the table. The table path is retained and still compiled for every accelerator; for a table-incapable one the dispatch selects the on-the-fly path, so the table branch is dead and is expected to be eliminated at transpile time (to be confirmed against the target's transpiler). The assembly now sets `<AllowUnsafeBlocks>` (needed for the flat-field-plus-ref-indexer limb layout the ILGPU shape requires), so `unsafe` is permitted throughout the project. The ILGPU-specific claims in this section (kernel compilability, dead-branch elimination, occupancy) come from a one-off build spike against ILGPU v2.0 (Metal) and are not CI-gated; they are expected, not guaranteed, properties of the target's transpiler.
 
 Two members are added to `IAccelerator<TAccelerator>`, each with a default implementation, so an existing accelerator compiles unchanged:
 
@@ -270,16 +270,16 @@ Two members are added to `IAccelerator<TAccelerator>`, each with a default imple
 | `UsesOnTheFlyReduction()` | `true` | selects the on-the-fly reduction over the table |
 | `GetTwoOverPiSlice(int e)` | `TwoOverPiGenerator.GenerateSlice(e)` | supplies the 11-word, 704-bit slice of the constant for exponent `e` |
 
-`DefaultAccelerator` (the CPU path behind the non-generic `Float128`) overrides `UsesOnTheFlyReduction()` to `false` and reads the slice from the table, so the non-generic `Float128` is **byte-identical** to before and the existing test suite is unchanged. The change is additive, not breaking, for the default.
+`DefaultAccelerator` (the CPU path behind the non-generic `Float128`) overrides `UsesOnTheFlyReduction()` to `false`, so its reduction takes the full-table path exactly as before; its `GetTwoOverPiSlice` override (a table-window read) is a test-only seam, never called in production. The non-generic `Float128` is therefore **byte-identical** to before and the existing test suite is unchanged. The change is additive, not breaking, for the default.
 
-For an accelerator that inherits the on-the-fly default (such as `Float128<SoftwareAccelerator>`), the constant's information has moved from storage to time, and every radian call now pays for it: a modest ≈ 1–2× for `|x| < 2^383`, rising steeply for `|x| ≥ 2^383`:
+For an accelerator that inherits the on-the-fly default (such as `Float128<SoftwareAccelerator>`), the constant's information has moved from storage to time, and every radian call now pays for it: an estimated ≈ 1–2× (unmeasured) for `|x| < 2^383`, stepping up sharply at the 2^383 threshold (the S1 stage is a fixed small cost, so the crossover is a step rather than a smooth ramp) and growing with the exponent above it:
 
-- `|x| < 2^383` (≈ 10^115): the argument is reduced against a small fixed set of constants (seven 113-bit chunks of the constant's top, a 105-bit top chunk, and one 256-bit scalar). The cost is ≈ 1–2× the table path. The result agrees with the table path to within 1 ulp; the S1 stage rounds against the constant's top 896 bits rather than the full constant, so an argument whose `x * 2/π` lies within about 2^-512 above a half-integer (a quadrant boundary) could in principle make the two engines pick adjacent quadrants. No such float128 argument is known, and none is practically constructible (at the largest S1 exponents the significand grid is about 2^780 times coarser than the danger zone).
+- `|x| < 2^383` (≈ 10^115): the argument is reduced against a small fixed set of constants (seven 113-bit chunks of the constant's top, a 105-bit top chunk, and one 256-bit scalar). The cost is an estimated ≈ 1–2× the table path (unmeasured). The result agrees with the table path to within 1 ulp; the S1 stage rounds against the constant's top 896 bits rather than the full constant, so an argument whose `x * 2/π` lies within about 2^-512 above a half-integer (a quadrant boundary) could in principle make the two engines pick adjacent quadrants. No such float128 argument is known, and none is practically constructible (at the largest S1 exponents the significand grid is about 2^780 times coarser than the danger zone).
 - `|x| ≥ 2^383`: the 704-bit slice is regenerated per call (a Machin-series evaluation and a wide division). The regeneration cost grows approximately quadratically with the exponent, so it dominates for the largest finite arguments (2^16383); the absolute cost is platform-dependent and is not characterized here. The result agrees with the table path to within 1 ulp.
 
 Arguments at or above 2^383 exceed any physical quantity, so this is a rare path: the trade is a slower reduction for inputs no application is likely to pass, in exchange for the radian functions working in a kernel at all. If your accelerator can hold the table and you want the previous speed back for such arguments, override `UsesOnTheFlyReduction()` to return `false`.
 
-On a GPU the regenerated slice and its intermediate wide-integer working set occupy a few kilobytes of per-thread local memory, which lowers occupancy relative to the table path; that is the price of not storing the table. The pi variants (`SinPi`, `CosPi`, `SinCosPi`, `TanPi`) reduce `x` modulo 2 exactly and do not use the constant, so they are unaffected.
+On a GPU the regenerated slice and its intermediate wide-integer working set occupy about 13 KiB of per-thread local memory (six 272-limb temporaries), which lowers occupancy relative to the table path; that is the price of not storing the table. The pi variants (`SinPi`, `CosPi`, `SinCosPi`, `TanPi`) reduce `x` modulo 2 exactly and do not use the constant, so they are unaffected.
 
 ## Migration guidance
 

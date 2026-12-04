@@ -178,10 +178,12 @@ public class OnTheFlyReductionTests
 
     // ------------------------------------------------------------------
     // Independent reference: the on-the-fly path checked against values computed
-    // outside the library (mpmath, 4096-bit), not against the table path. Pins the
-    // absolute correctness of the software engine at the S1/slice dispatch; the
-    // broader independent coverage (2^112, 2^1935, pi/2) lives in the generic
-    // TrigonometryTests_SoftwareAccelerator.
+    // outside the library (mpmath, at a precision matched to each argument), not
+    // against the table path. Pins the absolute correctness of the software engine
+    // at the S1/slice dispatch (2^382, 2^383) and across the slice path's exponent
+    // range (2^500, 2^8000, 2^16383), so absolute correctness does not rest on the
+    // table-path agreement alone; the broader independent coverage (2^112, 2^1935,
+    // pi/2) lives in the generic TrigonometryTests_SoftwareAccelerator.
     // ------------------------------------------------------------------
 
     [Fact]
@@ -195,13 +197,28 @@ public class OnTheFlyReductionTests
         var (s383, c383) = Float128<SoftwareAccelerator>.SinCos(Float128<SoftwareAccelerator>.ScaleB(Float128<SoftwareAccelerator>.One, 383));
         AssertX.WithinUlps(Float128<SoftwareAccelerator>.Parse("-0.703009782520065682925570264560753098249576131233036166866344"), s383, 2);
         AssertX.WithinUlps(Float128<SoftwareAccelerator>.Parse("-0.711180178070993448699662062189684610224460746217561515104131"), c383, 2);
+
+        // Spread across the slice path's exponent range (near the threshold, mid-range,
+        // and the top of the finite range) so absolute correctness is not pinned by the
+        // two dispatch-boundary points alone.
+        var (s500, c500) = Float128<SoftwareAccelerator>.SinCos(Float128<SoftwareAccelerator>.ScaleB(Float128<SoftwareAccelerator>.One, 500));
+        AssertX.WithinUlps(Float128<SoftwareAccelerator>.Parse("0.429257392342428277735329299112473759079115476327819897621165"), s500, 2);
+        AssertX.WithinUlps(Float128<SoftwareAccelerator>.Parse("0.903182202614388652783611437651834023450442359097822405062017"), c500, 2);
+
+        var (s8000, c8000) = Float128<SoftwareAccelerator>.SinCos(Float128<SoftwareAccelerator>.ScaleB(Float128<SoftwareAccelerator>.One, 8000));
+        AssertX.WithinUlps(Float128<SoftwareAccelerator>.Parse("0.0403770062419896557194466349931073918855962558630376207985355"), s8000, 2);
+        AssertX.WithinUlps(Float128<SoftwareAccelerator>.Parse("-0.999184516176533996824082436188645624782824056926746302413363"), c8000, 2);
+
+        var (s16383, c16383) = Float128<SoftwareAccelerator>.SinCos(Float128<SoftwareAccelerator>.ScaleB(Float128<SoftwareAccelerator>.One, 16383));
+        AssertX.WithinUlps(Float128<SoftwareAccelerator>.Parse("0.389362998589420812694811585261059540556260475096172672944883"), s16383, 2);
+        AssertX.WithinUlps(Float128<SoftwareAccelerator>.Parse("0.921084390992190620687450952250575625160867059212434043986657"), c16383, 2);
     }
 
     // ------------------------------------------------------------------
     // round-up tie fixtures: the 512-bit fraction landing exactly on one half
     // ------------------------------------------------------------------
 
-    private static readonly UInt256 Half512 = UInt256.One << 255;   // bit 511 of the 512-bit fraction
+    private static readonly UInt256 _half512 = UInt256.One << 255;   // bit 511 of the 512-bit fraction
 
     // The full 17,408-bit table integer, T = floor((2/pi) * 2^17408) — the ground truth of this file.
     private static BigInteger TableInteger()
@@ -246,7 +263,7 @@ public class OnTheFlyReductionTests
     [Fact]
     public void FinishReduction_ExactlyHalfRoundUpBumpsQuadrant()
     {
-        var (quadrant, remainder) = Float128<DefaultAccelerator>.FinishReduction(0, UInt256.Zero, Half512, PositiveOne);
+        var (quadrant, remainder) = Float128<DefaultAccelerator>.FinishReduction(0, UInt256.Zero, _half512, PositiveOne);
         Assert.Equal(1, quadrant);
         AssertRemainderNearPiQuarter(remainder, negative: true);
     }
@@ -254,7 +271,7 @@ public class OnTheFlyReductionTests
     [Fact]
     public void FinishReduction_JustBelowHalfKeepsQuadrant()
     {
-        var (quadrant, remainder) = Float128<DefaultAccelerator>.FinishReduction(0, UInt256.Zero, Half512 - 1, PositiveOne);
+        var (quadrant, remainder) = Float128<DefaultAccelerator>.FinishReduction(0, UInt256.Zero, _half512 - 1, PositiveOne);
         Assert.Equal(0, quadrant);
         AssertRemainderNearPiQuarter(remainder, negative: false);
     }
@@ -262,7 +279,7 @@ public class OnTheFlyReductionTests
     [Fact]
     public void FinishReduction_JustAboveHalfBumpsQuadrant()
     {
-        var (quadrant, remainder) = Float128<DefaultAccelerator>.FinishReduction(0, UInt256.One, Half512, PositiveOne);
+        var (quadrant, remainder) = Float128<DefaultAccelerator>.FinishReduction(0, UInt256.One, _half512, PositiveOne);
         Assert.Equal(1, quadrant);
         AssertRemainderNearPiQuarter(remainder, negative: true);
     }
@@ -280,7 +297,7 @@ public class OnTheFlyReductionTests
     public void FinishReduction_NegativeInputFlipsQuadrantAndSign()
     {
         Float128<DefaultAccelerator> minusOne = -PositiveOne;
-        var (quadrant, remainder) = Float128<DefaultAccelerator>.FinishReduction(0, UInt256.Zero, Half512, minusOne);
+        var (quadrant, remainder) = Float128<DefaultAccelerator>.FinishReduction(0, UInt256.Zero, _half512, minusOne);
         Assert.Equal(3, quadrant);
         AssertRemainderNearPiQuarter(remainder, negative: false);
     }
@@ -311,17 +328,17 @@ public class OnTheFlyReductionTests
 
     // pi as an exact decimal rational (offline fixture): 3.xxx with 150 fractional digits,
     // truncated. The denominator is derived from the digit count so the pair cannot drift apart.
-    private static readonly string PiDigits =
+    private static readonly string _piDigits =
         "3141592653589793238462643383279502884197169399375105820974944592307816406286208998628034825342117067982148086513282306647093844609550582231725359408128";
-    private static readonly BigInteger PiNumerator = BigInteger.Parse(PiDigits, NumberStyles.None, CultureInfo.InvariantCulture);
-    private static readonly BigInteger PiDenominator = BigInteger.Pow(10, PiDigits.Length - 1);
+    private static readonly BigInteger _piNumerator = BigInteger.Parse(_piDigits, NumberStyles.None, CultureInfo.InvariantCulture);
+    private static readonly BigInteger _piDenominator = BigInteger.Pow(10, _piDigits.Length - 1);
 
     [Fact]
     public void S1KConstantIsPiScaledToAnInteger()
     {
         // K = round((pi/2) * 2^226) = round(pi * 2^225); the 150-digit pi is accurate to
         // 10^-150, so pi * 2^225 is known to 10^-150 * 2^225 < 2^-82 and the rounding is unambiguous.
-        BigInteger k = (PiNumerator * BigInteger.Pow(2, 225) + PiDenominator / 2) / PiDenominator;
+        BigInteger k = (_piNumerator * BigInteger.Pow(2, 225) + _piDenominator / 2) / _piDenominator;
         BigInteger actual = (BigInteger)Float128<DefaultAccelerator>.K0
             | ((BigInteger)Float128<DefaultAccelerator>.K1 << 64)
             | ((BigInteger)Float128<DefaultAccelerator>.K2 << 128)

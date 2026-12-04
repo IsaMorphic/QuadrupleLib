@@ -44,7 +44,7 @@ internal static class TwoOverPiGenerator
     // Guard bits carried through the series and the final division so that the
     // accumulated per-term floor errors (~2^17 at B scale) land far below the
     // least significant retained bit of T'.
-    private const int Guard = 128;
+    private const int GUARD = 128;
 
     /// <summary>
     /// Generates the 11-word 2 / pi slice for exponent <paramref name="e"/>
@@ -52,8 +52,12 @@ internal static class TwoOverPiGenerator
     /// </summary>
     public static TwoOverPiSlice GenerateSlice(int e)
     {
+        // Publicly reachable through IAccelerator<T>.GetTwoOverPiSlice; reject out-of-domain
+        // exponents before they size the fixed 272-limb buffers (n grows with e, so e = 100000
+        // would drive ~1573 limbs and negative e would index below the array).
+        if (e < 0 || e > 16383) throw new ArgumentOutOfRangeException(nameof(e));
         int D = e + 514;
-        int B = D + Guard;
+        int B = D + GUARD;
         int n = (B + 63) / 64;
 
         Wide272 acc5 = default;

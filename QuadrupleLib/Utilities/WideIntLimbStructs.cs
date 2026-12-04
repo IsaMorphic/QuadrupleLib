@@ -16,10 +16,12 @@
  *  along with QuadrupleLib.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-// Generated file: fixed-size little-endian limb containers for the wide-integer
-// routines in WideInt.cs. Regenerate with the script in the issue #215 scratch
-// directory if a size changes. The flat field layout plus the ref indexer is the
-// shape verified to compile under ILGPUC v2.0 (Metal) by the build spike.
+// Fixed-size little-endian limb containers for the wide-integer routines in
+// WideInt.cs. Each struct is a regular sequence of L000..LNNN fields plus a ref
+// indexer; there is no code generator, so if a width ever changes, add or remove
+// trailing fields by hand and update the matching width constant in WideInt.cs.
+// The flat field layout plus the ref indexer is the shape verified to compile
+// under ILGPUC v2.0 (Metal) by the build spike.
 
 namespace QuadrupleLib.Utilities
 {
@@ -28,7 +30,9 @@ namespace QuadrupleLib.Utilities
     /// The 11-word little-endian 704-bit slice of 2/π for a given exponent, supplied by
     /// <c>IAccelerator&lt;T&gt;.GetTwoOverPiSlice</c> to the on-the-fly reduction. Word <c>i</c>
     /// holds bit range [64i, 64(i+1)); <c>L000</c> is the least-significant word. See
-    /// <c>TwoOverPiGenerator</c> for how the slice is derived.
+    /// <c>TwoOverPiGenerator</c> for how the slice is derived. The eleven public fields are a
+    /// permanent public-API commitment (the struct is the return type of the interface member);
+    /// they cannot later be made internal without a breaking change.
     /// </summary>
 unsafe public struct TwoOverPiSlice
 {

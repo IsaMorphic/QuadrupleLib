@@ -91,9 +91,9 @@ namespace QuadrupleLib.Tests.Utilities
 
         // The explicit BigInteger -> ulong conversion throws for values >= 2^64,
         // so the low limb is taken with a mask, not a cast.
-        private static readonly BigInteger U64Mask = (BigInteger.One << 64) - 1;
+        private static readonly BigInteger _u64Mask = (BigInteger.One << 64) - 1;
 
-        private static ulong Low64(BigInteger v) => (ulong)(v & U64Mask);
+        private static ulong Low64(BigInteger v) => (ulong)(v & _u64Mask);
 
         private static void FromBig(BigInteger v, ref Wide21 a, int n)
         {

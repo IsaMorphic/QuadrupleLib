@@ -62,14 +62,14 @@ public class TwoOverPiGeneratorTests
     }
 
     // The reliable output zone of the 704-bit slice: bits 288 and up must match the table.
-    private static readonly BigInteger ReliableZoneMask = (BigInteger.One << 704) - (BigInteger.One << 288);
+    private static readonly BigInteger _reliableZoneMask = (BigInteger.One << 704) - (BigInteger.One << 288);
 
     private static void AssertMatchesTableReliableZone(int e)
     {
         TwoOverPiSlice gen = TwoOverPiGenerator.GenerateSlice(e);
         TwoOverPiSlice tbl = TableSlice(e);
         BigInteger xor = SliceToBig(gen) ^ SliceToBig(tbl);
-        Assert.True((xor & ReliableZoneMask) == 0,
+        Assert.True((xor & _reliableZoneMask) == 0,
             $"e = {e}: generated slice differs from the table in the reliable zone (top differing bit {((int)xor.GetBitLength()) - 1})");
         Assert.Equal(tbl[10], gen[10]);   // the top word is deep inside the reliable zone
     }
@@ -129,7 +129,7 @@ public class TwoOverPiGeneratorTests
         if (delta >= 0) refv >>= delta;
         else refv = (refv << -delta) & mask;
         BigInteger xor = SliceToBig(gen) ^ refv;
-        Assert.True((xor & ReliableZoneMask) == 0,
+        Assert.True((xor & _reliableZoneMask) == 0,
             $"e = {e}: generated slice differs from the table-derived window in the reliable zone (top differing bit {((int)xor.GetBitLength()) - 1})");
     }
 

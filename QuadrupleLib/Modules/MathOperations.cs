@@ -149,7 +149,11 @@ public partial struct Float128<TAccelerator>
             // e < 383 (|x| < 2^383): the S1 error |x| * 2^-895 * (pi/2) stays below 2^-510, so the
             // reduced argument matches the table path to within one ulp; above that the S1 error
             // would grow past the budget, so the slice path takes over (its cost grows with e,
-            // unlike S1's).
+            // unlike S1's). The hand-off cannot yield an adjacent-quadrant disagreement: that would
+            // need x * 2/pi within their combined error (~2^-512 near 2^383) of a half-integer, but
+            // the 2^112 significands at a fixed exponent space x * 2/pi by ~2^(e - 112) * (2/pi), so
+            // no float128 lands that close (probability ~2^-399 summed over all exponents);
+            // DispatchBoundaryIsContinuous samples the region and confirms it.
             int e = x.Exponent;
             if (e < 383)
             {
@@ -321,8 +325,8 @@ public partial struct Float128<TAccelerator>
     // c_i = (C >> 113*i) & (2^113 - 1) (c_7 holds the top 105 bits); sum c_i * 2^(113*i) == C.
     // K = round((pi/2) * 2^226) = round(pi * 2^225), little-endian limbs; it equals the _piHi/_piLo
     // double-double scaled to an integer (both identities are asserted in the unit test). Individual
-    // value-type fields rather than an array so the S1 stage compiles under ILGPU, where kernels
-    // cannot hold a static array.
+    // value-type fields rather than a static array: ILGPU kernels cannot hold a static (heap-backed)
+    // array, though individual static readonly value-type fields are permitted.
     internal static readonly UInt128 c_0 = new UInt128(0x0001118B5A0A6D1FUL, 0x6D367ECF27CB09B7UL);
     internal static readonly UInt128 c_1 = new UInt128(0x0001DEFC941D8FFCUL, 0x4BFFEF02CC07F797UL);
     internal static readonly UInt128 c_2 = new UInt128(0x0001DF904E64758EUL, 0x60D4CE7D272117E2UL);
@@ -340,6 +344,7 @@ public partial struct Float128<TAccelerator>
     // leading bit position) scale to the hi part, the next 113 bits to the lo part. P >= K >= 2^226
     // for every real input (F is a nonzero integer), so b >= 225 in practice and the lo window is
     // well-formed; the general handling keeps the path well-formed if that margin ever thins.
+    // Destroys p (two in-place right shifts); the sole caller discards the buffer afterward.
     // Internal so the unit test can exercise the low-leading-bit and all-zero paths no real
     // reduction input reaches.
     internal static (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) ProductToDD(ref Wide33 p, int e)
