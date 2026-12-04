@@ -460,7 +460,9 @@ internal static class WideInt
     /// bounds-guarded against nq, so a narrower q drops only those provably-zero
     /// digits), r nr &gt;= nd limbs, scratch
     /// ns &gt;= nd + 1 limbs (the d*mu product is nd + 1 limbs), and the a buffer
-    /// one spare limb (the normalization shift writes a[na]). In the fixed
+    /// one spare limb (the normalization shift writes a[na]; when the divisor is
+    /// already normalized the spare limb is zeroed instead, so stale data there
+    /// is never divided as part of the dividend). In the fixed
     /// 272-limb buffers that requires nd &lt;= 271 and nq &lt;= 272; the quotient
     /// write is bounds-guarded, so any na &lt;= 543 is safe provided the quotient
     /// fits (na &lt;= nd + nq - 1). The q/r/scratch buffers must be disjoint from
@@ -496,6 +498,13 @@ internal static class WideInt
                     ulong hi = i - 1 >= 0 ? a[i - 1] >> (64 - nu) : 0UL;
                     a[i] = lo | hi;
                 }
+            }
+            else
+            {
+                // No shift: the spare limb is never written, but the main loop
+                // reads a[na] as the top dividend limb, so zero it — a stale
+                // value would otherwise be divided as if it were part of a.
+                a[na] = 0UL;
             }
 
             // Main loop: bring down one dividend limb per step, top to bottom.
@@ -558,7 +567,7 @@ internal static class WideInt
             // Final fix: the loop invariant proves r < d here, but the
             // correction is cheap insurance against a future regression in the
             // digit correction (exercised directly by the white-box tests).
-            FixFinalRemainder(ref q, ref r, ref d, nd);
+            FixFinalRemainder(ref q, nq, ref r, ref d, nd);
 
             // The remainder is < d < B^nd; zero any excess result limbs so the
             // output is well-defined for nr > nd (the unscaling reads them).
@@ -671,22 +680,34 @@ internal static class WideInt
     // more unit into the quotient. The main-loop invariant (0 <= r < d) makes
     // this a no-op in practice; it is kept as cheap insurance and is exercised
     // directly by the white-box tests.
-    private static void FixFinalRemainder(ref Wide272 q, ref Wide272 r, ref Wide272 d, int nd)
+    private static void FixFinalRemainder(ref Wide272 q, int nq, ref Wide272 r, ref Wide272 d, int nd)
     {
         for (int t = 0; t < 3; t++)
         {
             if (CompareWide(ref r, nd, ref d, nd) < 0) break;
+            // Increment the whole quotient (little-endian), propagating the
+            // carry: a bare q[0]++ would silently drop it if q[0] wraps.
+            ulong carry = q[0] == ulong.MaxValue ? 1UL : 0UL;
             q[0]++;
+            for (int i = 1; i < nq && carry != 0UL; i++)
+            {
+                q[i]++;
+                carry = q[i] == 0UL ? 1UL : 0UL;
+            }
             SubWide(ref r, nd, ref d, nd, ref r, nd);
         }
     }
 
     /// <summary>
     /// Division by a single 64-bit limb (any d &gt; 0): a (na limbs) / d ->
-    /// q (nq >= na + 1 limbs; the top digit is zero) and r (nr >= 1 limb, the
-    /// remainder &lt; d). The dividend buffer must have one spare limb (the
-    /// normalization shift writes a[na]). a is restored to its original value
-    /// on return; only q and r carry the result.
+    /// q (nq >= na + 1 limbs; the top digit is zero; the write is
+    /// bounds-guarded against nq, so a narrower q drops only that
+    /// provably-zero digit) and r (nr >= 1 limb, the remainder &lt; d). The
+    /// dividend buffer must have one spare limb (the normalization shift
+    /// writes a[na]; when d is already normalized the spare limb is zeroed
+    /// instead, so stale data there is never divided as part of the
+    /// dividend). a is restored to its original value on return; only q and
+    /// r carry the result.
     /// </summary>
     public static void DivWide1(ref Wide544 a, int na, ulong d, ref Wide272 q, int nq, ref Wide272 r, int nr)
     {
@@ -706,6 +727,13 @@ internal static class WideInt
                 a[i] = lo | hi;
             }
         }
+        else
+        {
+            // No shift: the spare limb is never written, but the main loop
+            // reads a[na] as the top dividend limb, so zero it — a stale
+            // value would otherwise be divided as if it were part of a.
+            a[na] = 0UL;
+        }
 
         // Single-limb divisor: the rolling remainder is one limb (rem < dLo),
         // the window [rem, a[i]] divides exactly, and the digit is < B. The
@@ -724,7 +752,7 @@ internal static class WideInt
                 if (!greater) break;
                 mu--;
             }
-            q[i] = mu;
+            if (i < nq) q[i] = mu;
             ulong s0, s1;
             Mul64x64(dLo, mu, out s0, out s1);
             // Window [rem, ai] - [s1, s0]: the high limb is rem - s1 - borrow,
@@ -939,7 +967,7 @@ internal static class WideInt
         return borrow != 0UL;
     }
 
-    /// <summary>p = a * (dHi * 2^64 + dLo) (a: na limbs, p: np limbs; p must not alias a). The product is na + 2 limbs for a nonzero dHi and na + 1 limbs for dHi == 0, so np &gt;= na + 2 is required for a nonzero dHi and np &gt;= na + 1 suffices for dHi == 0. Accesses at or beyond limb np are skipped, never performed (see the Wide272 overload).</summary>
+    /// <summary>p = a * (dHi * 2^64 + dLo) (a: na limbs, p: np limbs; p must not alias a). The product is na + 2 limbs for a nonzero dHi and na + 1 limbs for dHi == 0, so np &gt;= na + 2 is required for a nonzero dHi and np &gt;= na + 1 suffices for dHi == 0. The p[i + 2] store and the final p[na + 1] store are bounds-guarded, but the p[i + 1] store in the main loop is not, so np &gt;= na + 1 is a hard minimum to avoid an out-of-bounds write (as in the Wide272 overload); a narrower p is not handled gracefully.</summary>
     public static void MulWide2(ref Wide21 a, int na, ulong dLo, ulong dHi, ref Wide21 p, int np)
     {
         for (int i = 0; i < np; i++) p[i] = 0UL;

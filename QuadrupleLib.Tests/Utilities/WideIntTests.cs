@@ -992,12 +992,12 @@ namespace QuadrupleLib.Tests.Utilities
                 }
                 FromBig(er, ref r, nd);
                 var dSnap = (Wide272)d;
-                object[] args = new object[] { q, r, d, nd };
+                object[] args = new object[] { q, 272, r, d, nd };
                 method.Invoke(null, args);
                 // ref parameters come back through the args array, not the locals.
                 q = (Wide272)args[0];
-                r = (Wide272)args[1];
-                d = (Wide272)args[2];
+                r = (Wide272)args[2];
+                d = (Wide272)args[3];
                 Assert.Equal(dSnap, d);
                 Assert.Equal((BigInteger)q[0], k);
                 Assert.Equal(BigInteger.Zero, ToBig(ref r, nd));
