@@ -617,15 +617,20 @@ internal static class WideInt
     {
         ulong p0, p1;
         Mul64x64(d[nd - 1], mu, out p0, out p1);
+        bool exceeds;
         if (nd == 1)
         {
-            return LtU(r[0], p1) || (p1 == r[0] && LtU(ai, p0));
+            exceeds = LtU(r[0], p1) || (p1 == r[0] && LtU(ai, p0));
         }
-        ulong x0, x1;
-        Mul64x64(d[0], mu, out x0, out x1);
-        p0 += x1;
-        p1 += LtU(p0, x1) ? 1UL : 0UL;
-        return LtU(r[1], p1) || (p1 == r[1] && (LtU(r[0], p0) || (p0 == r[0] && LtU(ai, x0))));
+        else
+        {
+            ulong x0, x1;
+            Mul64x64(d[0], mu, out x0, out x1);
+            p0 += x1;
+            p1 += LtU(p0, x1) ? 1UL : 0UL;
+            exceeds = LtU(r[1], p1) || (p1 == r[1] && (LtU(r[0], p0) || (p0 == r[0] && LtU(ai, x0))));
+        }
+        return exceeds;
     }
 
     // nd >= 3: the top two product digits are known up to the carry c from the
@@ -651,18 +656,47 @@ internal static class WideInt
         ulong kc = LtU(s0, h0) ? 1UL : 0UL;
         ulong pMin = h1 + kc;
         ulong rt = r[nd - 1];
-        if (LtU(rt, pMin)) return true;                        // window top < product top (min)
-        if (LtU(pMin + 1, rt)) return false;                   // window top > product top (max)
-        if (rt == pMin && LtU(r[nd - 2], s0)) return true;     // tie: next digit >= s0, or top exceeds
-        // Undecided: full product, full comparison (window top to bottom).
-        MulWide2(ref d, nd, mu, 0UL, ref scratch, nd + 1);
-        if (scratch[nd] != rt) return !LtU(scratch[nd], rt);
-        for (int i = nd - 1; i >= 0; i--)
+        // Single return: ILGPU kernels reject conditional early returns, so the decision
+        // accumulates in flags and the full-product fallback runs only while undecided.
+        bool decided = false;
+        bool exceeds = false;
+        if (LtU(rt, pMin))
         {
-            ulong wi = i == 0 ? ai : r[i - 1];
-            if (wi != scratch[i]) return !LtU(scratch[i], wi);
+            decided = true;
+            exceeds = true;                                    // window top < product top (min)
         }
-        return false;
+        else if (LtU(pMin + 1, rt))
+        {
+            decided = true;                                   // window top > product top (max)
+        }
+        else if (rt == pMin && LtU(r[nd - 2], s0))
+        {
+            decided = true;
+            exceeds = true;                                   // tie: next digit >= s0, or top exceeds
+        }
+        if (!decided)
+        {
+            // Undecided: full product, full comparison (window top to bottom).
+            MulWide2(ref d, nd, mu, 0UL, ref scratch, nd + 1);
+            if (scratch[nd] != rt)
+            {
+                decided = true;
+                exceeds = !LtU(scratch[nd], rt);
+            }
+            else
+            {
+                for (int i = nd - 1; i >= 0 && !decided; i--)
+                {
+                    ulong wi = i == 0 ? ai : r[i - 1];
+                    if (wi != scratch[i])
+                    {
+                        decided = true;
+                        exceeds = !LtU(scratch[i], wi);
+                    }
+                }
+            }
+        }
+        return exceeds;
     }
 
     // Lexicographic compare of two values: -1, 0, +1.
