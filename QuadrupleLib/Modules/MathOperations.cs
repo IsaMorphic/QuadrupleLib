@@ -226,10 +226,12 @@ public partial struct Float128<TAccelerator>
 
         (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) remainder = DDMul(fraction, (ScaleB(_piHi, -1), ScaleB(_piLo, -1)));
 
-        // reduce the magnitude, then apply the sign of x
+        // reduce the magnitude, then apply the sign of x (single return: ILGPU kernels
+        // reject conditional early returns)
         if (x.RawSignBit)
         {
-            return ((4 - quadrant) & 3, DDNegate(remainder));
+            quadrant = (4 - quadrant) & 3;
+            remainder = DDNegate(remainder);
         }
         return (quadrant, remainder);
     }
@@ -258,21 +260,21 @@ public partial struct Float128<TAccelerator>
         // (c_7 holds the top 105 bits of C).
         Wide33 aBuf = default;
         BigMul256 p;
-        WideInt.Mul128x128(m, c_0, out p);
+        WideInt.Mul128x128(m, new UInt128(c_0_lo, c_0_hi), out p);
         WideInt.AddShifted(ref aBuf, 0, p._0, p._1, p._2, p._3);
-        WideInt.Mul128x128(m, c_1, out p);
+        WideInt.Mul128x128(m, new UInt128(c_1_lo, c_1_hi), out p);
         WideInt.AddShifted(ref aBuf, 113, p._0, p._1, p._2, p._3);
-        WideInt.Mul128x128(m, c_2, out p);
+        WideInt.Mul128x128(m, new UInt128(c_2_lo, c_2_hi), out p);
         WideInt.AddShifted(ref aBuf, 226, p._0, p._1, p._2, p._3);
-        WideInt.Mul128x128(m, c_3, out p);
+        WideInt.Mul128x128(m, new UInt128(c_3_lo, c_3_hi), out p);
         WideInt.AddShifted(ref aBuf, 339, p._0, p._1, p._2, p._3);
-        WideInt.Mul128x128(m, c_4, out p);
+        WideInt.Mul128x128(m, new UInt128(c_4_lo, c_4_hi), out p);
         WideInt.AddShifted(ref aBuf, 452, p._0, p._1, p._2, p._3);
-        WideInt.Mul128x128(m, c_5, out p);
+        WideInt.Mul128x128(m, new UInt128(c_5_lo, c_5_hi), out p);
         WideInt.AddShifted(ref aBuf, 565, p._0, p._1, p._2, p._3);
-        WideInt.Mul128x128(m, c_6, out p);
+        WideInt.Mul128x128(m, new UInt128(c_6_lo, c_6_hi), out p);
         WideInt.AddShifted(ref aBuf, 678, p._0, p._1, p._2, p._3);
-        WideInt.Mul128x128(m, c_7, out p);
+        WideInt.Mul128x128(m, new UInt128(c_7_lo, c_7_hi), out p);
         WideInt.AddShifted(ref aBuf, 791, p._0, p._1, p._2, p._3);
 
         // n = round(A_int * 2^(e - 1008)): add the half-ulp, then truncate. The half-ulp bit must
@@ -324,17 +326,29 @@ public partial struct Float128<TAccelerator>
     // top 896 bits of T = floor((2/pi) * 2^17408)), chunked little-endian into
     // c_i = (C >> 113*i) & (2^113 - 1) (c_7 holds the top 105 bits); sum c_i * 2^(113*i) == C.
     // K = round((pi/2) * 2^226) = round(pi * 2^225), little-endian limbs; it equals the _piHi/_piLo
-    // double-double scaled to an integer (both identities are asserted in the unit test). Individual
-    // value-type fields rather than a static array: ILGPU kernels cannot hold a static (heap-backed)
-    // array, though individual static readonly value-type fields are permitted.
-    internal static readonly UInt128 c_0 = new UInt128(0x0001118B5A0A6D1FUL, 0x6D367ECF27CB09B7UL);
-    internal static readonly UInt128 c_1 = new UInt128(0x0001DEFC941D8FFCUL, 0x4BFFEF02CC07F797UL);
-    internal static readonly UInt128 c_2 = new UInt128(0x0001DF904E64758EUL, 0x60D4CE7D272117E2UL);
-    internal static readonly UInt128 c_3 = new UInt128(0x0001DD1046BEA5D7UL, 0x68909D338E04D68BUL);
-    internal static readonly UInt128 c_4 = new UInt128(0x000092EEA09D1921UL, 0xCFE1DEB1CB129A73UL);
-    internal static readonly UInt128 c_5 = new UInt128(0x00015EF5DE2B0DB9UL, 0x2371D2126E970032UL);
-    internal static readonly UInt128 c_6 = new UInt128(0x0000D377036D8A56UL, 0x64F10E4107F9458EUL);
-    internal static readonly UInt128 c_7 = new UInt128(0x00000145F306DC9CUL, 0x882A53F84EAFA3EAUL);
+    // double-double scaled to an integer (both identities are asserted in the unit test).
+    //
+    // Stored as static readonly ulong pairs and reconstructed at the use site, not as static
+    // UInt128 fields: ILGPU v2.0's transpiler corrupts static fields of structs containing UInt128
+    // (the compiler-intrinsic type exposes no reflection-visible fields, so the field lowers to an
+    // empty struct), and a static array is heap-backed, which kernels cannot hold. The ulong pairs
+    // and the runtime construction are both ILGPU-safe shapes.
+    internal static readonly ulong c_0_lo = 0x0001118B5A0A6D1FUL;
+    internal static readonly ulong c_0_hi = 0x6D367ECF27CB09B7UL;
+    internal static readonly ulong c_1_lo = 0x0001DEFC941D8FFCUL;
+    internal static readonly ulong c_1_hi = 0x4BFFEF02CC07F797UL;
+    internal static readonly ulong c_2_lo = 0x0001DF904E64758EUL;
+    internal static readonly ulong c_2_hi = 0x60D4CE7D272117E2UL;
+    internal static readonly ulong c_3_lo = 0x0001DD1046BEA5D7UL;
+    internal static readonly ulong c_3_hi = 0x68909D338E04D68BUL;
+    internal static readonly ulong c_4_lo = 0x000092EEA09D1921UL;
+    internal static readonly ulong c_4_hi = 0xCFE1DEB1CB129A73UL;
+    internal static readonly ulong c_5_lo = 0x00015EF5DE2B0DB9UL;
+    internal static readonly ulong c_5_hi = 0x2371D2126E970032UL;
+    internal static readonly ulong c_6_lo = 0x0000D377036D8A56UL;
+    internal static readonly ulong c_6_hi = 0x64F10E4107F9458EUL;
+    internal static readonly ulong c_7_lo = 0x00000145F306DC9CUL;
+    internal static readonly ulong c_7_hi = 0x882A53F84EAFA3EAUL;
     internal static readonly ulong K0 = 0x533E63A0105DF532UL;
     internal static readonly ulong K1 = 0x06E0E68948127044UL;
     internal static readonly ulong K2 = 0x0B4611A62633145CUL;
@@ -398,11 +412,13 @@ public partial struct Float128<TAccelerator>
     // the word at a bit offset relative to a window's base, restricted to that window's 256 bits
     private static UInt256 DepositWord(int offset, ulong word)
     {
-        if (offset >= 256 || offset <= -64)
+        // single return: ILGPU kernels reject conditional early returns
+        UInt256 deposited = UInt256.Zero;
+        if (offset < 256 && offset > -64)
         {
-            return UInt256.Zero;
+            deposited = offset >= 0 ? (UInt256)word << offset : (UInt256)(word >> -offset);
         }
-        return offset >= 0 ? (UInt256)word << offset : (UInt256)(word >> -offset);
+        return deposited;
     }
 
     // (hi:lo) * 2^-512 as a double-double, for a 512-bit unsigned value hi:lo.
