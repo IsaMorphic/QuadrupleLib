@@ -397,6 +397,32 @@ namespace QuadrupleLib.Tests.Utilities
         }
 
         [Fact]
+        public void LimbIndexerThrowsOnOutOfRangeIndex()
+        {
+            // The bounds check turns a mistyped width into a loud failure instead of silent
+            // addressing of adjacent memory. One out-of-range index per struct (the top of the
+            // range and a negative), plus an in-range round trip.
+            TwoOverPiSlice slice = new();
+            Assert.Throws<IndexOutOfRangeException>(() => slice[11] = 1UL);
+            Assert.Throws<IndexOutOfRangeException>(() => slice[-1] = 1UL);
+            Wide21 w21 = new();
+            Assert.Throws<IndexOutOfRangeException>(() => w21[21] = 1UL);
+            Assert.Throws<IndexOutOfRangeException>(() => w21[-1] = 1UL);
+            Wide33 w33 = new();
+            Assert.Throws<IndexOutOfRangeException>(() => w33[33] = 1UL);
+            Assert.Throws<IndexOutOfRangeException>(() => w33[-1] = 1UL);
+            Wide272 w272 = new();
+            Assert.Throws<IndexOutOfRangeException>(() => w272[272] = 1UL);
+            Assert.Throws<IndexOutOfRangeException>(() => w272[-1] = 1UL);
+            Wide544 w544 = new();
+            Assert.Throws<IndexOutOfRangeException>(() => w544[544] = 1UL);
+            Assert.Throws<IndexOutOfRangeException>(() => w544[-1] = 1UL);
+
+            w21[20] = 1UL;
+            Assert.Equal(1UL, w21[20]);
+        }
+
+        [Fact]
         public void ShiftLeft272_MatchesOracle()
         {
             var rng = new Random(9);

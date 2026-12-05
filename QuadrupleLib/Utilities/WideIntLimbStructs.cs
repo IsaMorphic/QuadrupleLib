@@ -22,8 +22,10 @@
 // trailing fields by hand and update the caller-supplied width arguments at every
 // call site (WideInt takes widths as parameters; there is no shared constant to
 // keep in sync).
-// The flat field layout plus the ref indexer is the shape verified to compile
-// under ILGPUC v2.0 (Metal) by the build spike.
+// The flat field layout plus the bounds-checked ref indexer is the shape
+// verified to compile under ILGPUC v2.0 (Metal) by the build spike — a one-off,
+// not CI-gated; like the other ILGPU claims in BREAKING_CHANGES §7, it is
+// expected, not guaranteed.
 
 namespace QuadrupleLib.Utilities
 {
@@ -52,15 +54,22 @@ unsafe public struct TwoOverPiSlice
 
     /// <summary>
     /// Limb <paramref name="i"/> (little-endian). Deliberately <c>internal</c>: the struct is
-    /// public because <c>IAccelerator&lt;T&gt;.GetTwoOverPiSlice</c> returns it, but the unchecked
+    /// public because <c>IAccelerator&lt;T&gt;.GetTwoOverPiSlice</c> returns it, but the
     /// <c>p + i</c> pointer form must not be a public write primitive — external code uses the
-    /// fields. Keeping the indexer internal preserves the ILGPU-verified shape (flat fields +
-    /// ref indexer) for in-assembly use while removing the public memory-corruption surface.
+    /// fields. The index is bounds-checked (throws <see cref="IndexOutOfRangeException"/>
+    /// outside the 11 limbs) so a mistyped width fails loudly instead of silently addressing
+    /// adjacent memory; the check is uniform per loop iteration, so it introduces no warp
+    /// divergence in a SIMT kernel (a perfectly predictable branch; the residual cost is
+    /// unmeasured, as with the other ILGPU claims in BREAKING_CHANGES §7). Keeping the
+    /// indexer internal preserves the ILGPU-verified shape (flat fields + ref indexer) for
+    /// in-assembly use while removing the public memory-corruption surface.
     /// </summary>
     internal ref ulong this[int i]
     {
         get
         {
+            if ((uint)i >= 11)
+                throw new IndexOutOfRangeException();
             fixed (ulong* p = &L000)
             {
                 return ref *(p + i);
@@ -93,11 +102,13 @@ unsafe internal struct Wide21
     public ulong L019;
     public ulong L020;
 
-    /// <summary>Limb <paramref name="i"/> (little-endian).</summary>
+    /// <summary>Limb <paramref name="i"/> (little-endian); throws <see cref="IndexOutOfRangeException"/> outside the 21 limbs.</summary>
     public ref ulong this[int i]
     {
         get
         {
+            if ((uint)i >= 21)
+                throw new IndexOutOfRangeException();
             fixed (ulong* p = &L000)
             {
                 return ref *(p + i);
@@ -142,11 +153,13 @@ unsafe internal struct Wide33
     public ulong L031;
     public ulong L032;
 
-    /// <summary>Limb <paramref name="i"/> (little-endian).</summary>
+    /// <summary>Limb <paramref name="i"/> (little-endian); throws <see cref="IndexOutOfRangeException"/> outside the 33 limbs.</summary>
     public ref ulong this[int i]
     {
         get
         {
+            if ((uint)i >= 33)
+                throw new IndexOutOfRangeException();
             fixed (ulong* p = &L000)
             {
                 return ref *(p + i);
@@ -430,11 +443,13 @@ unsafe internal struct Wide272
     public ulong L270;
     public ulong L271;
 
-    /// <summary>Limb <paramref name="i"/> (little-endian).</summary>
+    /// <summary>Limb <paramref name="i"/> (little-endian); throws <see cref="IndexOutOfRangeException"/> outside the 272 limbs.</summary>
     public ref ulong this[int i]
     {
         get
         {
+            if ((uint)i >= 272)
+                throw new IndexOutOfRangeException();
             fixed (ulong* p = &L000)
             {
                 return ref *(p + i);
@@ -990,11 +1005,13 @@ unsafe internal struct Wide544
     public ulong L542;
     public ulong L543;
 
-    /// <summary>Limb <paramref name="i"/> (little-endian).</summary>
+    /// <summary>Limb <paramref name="i"/> (little-endian); throws <see cref="IndexOutOfRangeException"/> outside the 544 limbs.</summary>
     public ref ulong this[int i]
     {
         get
         {
+            if ((uint)i >= 544)
+                throw new IndexOutOfRangeException();
             fixed (ulong* p = &L000)
             {
                 return ref *(p + i);
