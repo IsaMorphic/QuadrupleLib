@@ -155,7 +155,8 @@ internal static class WideInt
     }
 
     // ------------------------------------------------------------------
-    // Wide272 / Wide544 (the Chudnovsky tail)
+    // Wide272 / Wide544 (the on-the-fly 2/pi generator; the division and
+    // square-root family is exercised by the oracle tests only for now)
     // ------------------------------------------------------------------
 
     /// <summary>Zeros the low <paramref name="n"/> limbs.</summary>
@@ -242,9 +243,11 @@ internal static class WideInt
     public static void MulWide2(ref Wide272 a, int na, ulong dLo, ulong dHi, ref Wide272 p, int np)
     {
         for (int i = 0; i < np; i++) p[i] = 0UL;
-        // Inter-row carry: provably always 0. p2 <= B-2 (reaching B-2 needs ai = dHi = B-1, where
-        // p1 + x cannot wrap), so c2 <= 1 and p2 + c2 <= B-1; the += below is a no-op kept so the
-        // loop body stays uniform.
+        // Inter-row carry: provably always 0. Column i + 2 is virgin when row i first visits it
+        // (earlier rows touch only columns <= i + 1, and p was zeroed above), so the column sums
+        // p2 + c2 against zero; p2 <= B-2 (reaching B-2 needs ai = dHi = B-1, where p1 + x cannot
+        // wrap) and c2 <= 1, so p2 + c2 <= B-1 and no carry escapes the row. The two-step += is a
+        // no-op kept so the loop body stays uniform.
         ulong carry = 0UL;
         for (int i = 0; i < na; i++)
         {
