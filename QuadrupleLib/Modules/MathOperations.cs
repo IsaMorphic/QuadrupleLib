@@ -386,8 +386,8 @@ public partial struct Float128<TAccelerator>
         WideInt.MulWide(ref mBuf, 2, ref sBuf, 11, ref pBuf, 13);
         WideInt.ShiftRight(ref pBuf, 13, 114 - delta, ref pBuf, 13);
 
-        // P < 2^704: w0 and w1 hold the fraction, w2 holds the quadrant bits (and is zero above
-        // bit 62 of its top limb, since P < 2^704 < 2^768).
+        // P < 2^704: w0 and w1 hold the fraction, w2 holds the quadrant bits in its low two
+        // bits (and its top limb is entirely zero, since P < 2^704 < 2^768).
         UInt256 w0 = DepositWord(0, pBuf[0]) | DepositWord(64, pBuf[1]) | DepositWord(128, pBuf[2]) | DepositWord(192, pBuf[3]);
         UInt256 w1 = DepositWord(0, pBuf[4]) | DepositWord(64, pBuf[5]) | DepositWord(128, pBuf[6]) | DepositWord(192, pBuf[7]);
         UInt256 w2 = DepositWord(0, pBuf[8]) | DepositWord(64, pBuf[9]) | DepositWord(128, pBuf[10]) | DepositWord(192, pBuf[11]);
