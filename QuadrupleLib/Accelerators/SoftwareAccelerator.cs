@@ -21,6 +21,13 @@ using QuadrupleLib.Utilities;
 
 namespace QuadrupleLib.Accelerators;
 
+/// <summary>
+/// Reference accelerator for the on-the-fly (table-free) trigonometric reduction. The test
+/// suite uses it to exercise that engine end to end; it is not the default accelerator
+/// (<see cref="DefaultAccelerator"/> is the CPU default and keeps the table path). It
+/// deliberately inherits the on-the-fly default (<c>IAccelerator&lt;T&gt;.UsesOnTheFlyReduction</c>)
+/// rather than overriding it, so its radian functions take the table-free route the tests target.
+/// </summary>
 public sealed class SoftwareAccelerator :
     BaseAccelerator<SoftwareAccelerator>,
     IAccelerator<SoftwareAccelerator>
