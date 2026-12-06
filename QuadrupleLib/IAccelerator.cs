@@ -35,11 +35,11 @@ public interface IAccelerator<TAccelerator>
 
     /// <summary>
     /// Whether the trigonometric reduction derives the 2 / pi constant on the
-    /// fly instead of reading it from the constant table. The default suits
+    /// fly instead of reading it from the constant table. Suited to
     /// accelerators whose kernels cannot hold a static array (e.g. ILGPU); the
-    /// CPU accelerator overrides this to keep the table path.
+    /// CPU accelerator declines it to keep the table path.
     /// </summary>
-    static virtual bool UsesOnTheFlyReduction() => true;
+    static abstract bool UsesOnTheFlyReduction();
 
     /// <summary>
     /// The 11-word 2 / pi slice for exponent <paramref name="e"/> (consumed by
@@ -48,5 +48,5 @@ public interface IAccelerator<TAccelerator>
     /// calls it for <c>e &gt;= 383</c>. Throws <see cref="ArgumentOutOfRangeException"/>
     /// for an out-of-domain exponent.
     /// </summary>
-    static virtual TwoOverPiSlice GetTwoOverPiSlice(int e) => TwoOverPiGenerator.GenerateSlice(e);
+    static abstract TwoOverPiSlice GetTwoOverPiSlice(int e);
 }
