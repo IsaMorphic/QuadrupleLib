@@ -21,14 +21,15 @@ namespace QuadrupleLib.Utilities;
 /// <summary>
 /// Fixed-width little-endian wide-integer primitives for the trigonometric reduction
 /// routines (the on-the-fly 2 / pi generator and the Cody-Waite S1 stage). Plain C#
-/// with no accelerator dependency, so the same code runs on the CPU and compiles
-/// under ILGPU.
+/// with no accelerator dependency, so the same code runs on the CPU. Compilation under
+/// an offline accelerator transpiler is unverified: the one build spike available
+/// (ILGPU v2.0-beta1, Metal) faults in the inliner on these constant-width calls.
 ///
-/// Shapes follow the ILGPU build spike: struct-by-ref buffers indexed through the
-/// generated limb structs' ref indexers, dynamic trip counts, no conditional early
-/// returns (fall-through guards and loop-breaks only), and unsigned comparisons
-/// through <see cref="LtU"/> (ulong maps to MSL's signed long, so a bare &lt; is a
-/// signed comparison there).
+/// The shapes assume a transpiler that maps ulong to a signed type: struct-by-ref
+/// buffers indexed through the limb structs' ref indexers, dynamic trip counts, no
+/// conditional early returns (fall-through guards and loop-breaks only), and unsigned
+/// comparisons through <see cref="LtU"/> (where ulong maps to MSL's signed long, a
+/// bare &lt; would be a signed comparison).
 ///
 /// Aliasing rules: <c>AddWide</c>/<c>SubWide</c>/<c>ShiftLeft</c>/<c>ShiftRight</c>
 /// may write into their own source; <c>MulWide2</c>
@@ -64,8 +65,7 @@ internal static class WideInt
     }
 
     /// <summary>
-    /// 64 x 64 -> 128-bit product (the shape verified to compile under
-    /// ILGPUC v2.0 / Metal). Three cross multiplications plus the top product;
+    /// 64 x 64 -> 128-bit product. Three cross multiplications plus the top product;
     /// the middle column is accumulated low-half-first so that no intermediate
     /// exceeds 2^33 and the 65-bit carry of the cross terms is never lost.
     /// </summary>
@@ -656,8 +656,8 @@ internal static class WideInt
         ulong kc = LtU(s0, h0) ? 1UL : 0UL;
         ulong pMin = h1 + kc;
         ulong rt = r[nd - 1];
-        // Single return: ILGPU kernels reject conditional early returns, so the decision
-        // accumulates in flags and the full-product fallback runs only while undecided.
+        // Single return by convention: the decision accumulates in flags and the
+        // full-product fallback runs only while undecided.
         bool decided = false;
         bool exceeds = false;
         if (LtU(rt, pMin))

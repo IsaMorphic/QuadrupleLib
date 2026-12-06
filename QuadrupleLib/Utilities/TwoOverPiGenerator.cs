@@ -34,10 +34,12 @@ namespace QuadrupleLib.Utilities;
 /// differ by a handful of bits of unreliably-carried remainder, which the
 /// reduction never consumes.
 ///
-/// Plain C# with no accelerator dependency: the same code runs on the CPU and
-/// compiles under ILGPU (dynamic trip counts, struct locals, no conditional
-/// early returns). Requires 0 &lt;= e &lt;= 16383 (the finite float128 exponent
-/// range; the dispatch threshold keeps e &gt;= 383 on the GPU path).
+/// Plain C# with no accelerator dependency: the same code runs on the CPU. That it
+/// also compiles under an offline accelerator transpiler has never been confirmed —
+/// the one build spike available (ILGPU v2.0-beta1, Metal) faults in the inliner on
+/// the constant-width helper calls this generator makes. Requires 0 &lt;= e &lt;= 16383
+/// (the finite float128 exponent range; the dispatch threshold keeps e &gt;= 383 on
+/// the GPU path).
 /// </summary>
 internal static class TwoOverPiGenerator
 {

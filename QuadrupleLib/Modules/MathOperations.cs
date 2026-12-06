@@ -134,7 +134,7 @@ public partial struct Float128<TAccelerator>
     // to the pre-issue CPU behavior), the S1 Cody-Waite stage (table-free, for e < 383), and the slice
     // path (Payne-Hanek over an on-the-fly generated 11-word slice, for e >= 383). All three return
     // quadrant = round(x * 2 / pi) mod 4 and remainder = x - quadrant * pi / 2 as a double-double,
-    // |remainder| <= pi / 4. Single return: ILGPU kernels reject conditional early returns.
+    // |remainder| <= pi / 4. Single return by convention.
     private static (int Quadrant, (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) Remainder) ReduceHalfPi(Float128<TAccelerator> x)
     {
         int quadrant;
@@ -149,11 +149,12 @@ public partial struct Float128<TAccelerator>
             // e < 383 (|x| < 2^383): the S1 error |x| * 2^-895 * (pi/2) stays below 2^-510, so the
             // reduced argument matches the table path to within one ulp; above that the S1 error
             // would grow past the budget, so the slice path takes over (its cost grows with e,
-            // unlike S1's). The hand-off cannot yield an adjacent-quadrant disagreement: that would
-            // need x * 2/pi within their combined error (~2^-512 near 2^383) of a half-integer, but
-            // the 2^112 significands at a fixed exponent space x * 2/pi by ~2^(e - 112) * (2/pi), so
-            // no float128 lands that close (probability ~2^-399 summed over all exponents);
-            // DispatchBoundaryIsContinuous samples the region and confirms it.
+            // unlike S1's). An adjacent-quadrant disagreement would need x * 2/pi to lie within their
+            // combined error of a half-integer. Such a zone is at most 2^-514.7 tall, while
+            // consecutive float128 arguments at a fixed exponent are spaced ~(2/pi) * 2^(e - 112)
+            // apart, so the zone is about 2^784 times thinner than the grid that has to miss it.
+            // Sampling cannot settle this either way: DispatchBoundaryIsContinuous draws random
+            // significands, which almost certainly never land inside a zone that thin.
             int e = x.Exponent;
             if (e < 383)
             {
@@ -226,8 +227,7 @@ public partial struct Float128<TAccelerator>
 
         (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) remainder = DDMul(fraction, (ScaleB(_piHi, -1), ScaleB(_piLo, -1)));
 
-        // reduce the magnitude, then apply the sign of x (single return: ILGPU kernels
-        // reject conditional early returns)
+        // reduce the magnitude, then apply the sign of x (single return by convention)
         if (x.RawSignBit)
         {
             quadrant = (4 - quadrant) & 3;
@@ -412,7 +412,7 @@ public partial struct Float128<TAccelerator>
     // the word at a bit offset relative to a window's base, restricted to that window's 256 bits
     private static UInt256 DepositWord(int offset, ulong word)
     {
-        // single return: ILGPU kernels reject conditional early returns
+        // single return by convention
         UInt256 deposited = UInt256.Zero;
         if (offset < 256 && offset > -64)
         {

@@ -22,10 +22,11 @@
 // trailing fields by hand and update the caller-supplied width arguments at every
 // call site (WideInt takes widths as parameters; there is no shared constant to
 // keep in sync).
-// The flat field layout plus the bounds-checked ref indexer is the shape
-// verified to compile under ILGPUC v2.0 (Metal) by the build spike — a one-off,
-// not CI-gated; like the other ILGPU claims in BREAKING_CHANGES §7, it is
-// expected, not guaranteed.
+// The flat field layout plus the bounds-checked ref indexer is the shape assumed
+// by the ILGPU-oriented code, but no device run has confirmed it. The one build
+// spike available (ILGPU v2.0-beta1, Metal) could not compile the reduction at
+// all, faulting in the inliner on the constant-width helper calls described in
+// BREAKING_CHANGES §7.
 
 namespace QuadrupleLib.Utilities
 {
@@ -58,11 +59,10 @@ unsafe public struct TwoOverPiSlice
     /// <c>p + i</c> pointer form must not be a public write primitive — external code uses the
     /// fields. The index is bounds-checked (throws <see cref="IndexOutOfRangeException"/>
     /// outside the 11 limbs) so a mistyped width fails loudly instead of silently addressing
-    /// adjacent memory; the check is uniform per loop iteration, so it introduces no warp
-    /// divergence in a SIMT kernel (a perfectly predictable branch; the residual cost is
-    /// unmeasured, as with the other ILGPU claims in BREAKING_CHANGES §7). Keeping the
-    /// indexer internal preserves the ILGPU-verified shape (flat fields + ref indexer) for
-    /// in-assembly use while removing the public memory-corruption surface.
+    /// adjacent memory. The check is uniform per loop iteration, so every lane evaluating the
+    /// same limb index takes the same branch; the cost is unmeasured. Keeping the indexer
+    /// internal confines the flat-fields-plus-ref-indexer shape to in-assembly use while
+    /// removing the public memory-corruption surface.
     /// </summary>
     internal ref ulong this[int i]
     {
