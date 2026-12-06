@@ -102,18 +102,21 @@ public class OnTheFlyReductionTests
     // S1 (e < 383) vs table: one ulp
     // ------------------------------------------------------------------
 
-    public static IEnumerable<object[]> S1Exponents()
-    {
-        // e < 112 covers |x| < 2^112 (the S1 path also serves these; every value
-        // here is >= 1 > pi/4, so all of them reach the reduction).
-        foreach (int e in new[] { 0, 64, 111, 112, 113, 128, 200, 300, 350, 380, 381, 382 })
-        {
-            yield return new object[] { e };
-        }
-    }
-
+    // e < 112 covers |x| < 2^112 (the S1 path also serves these; every value
+    // here is >= 1 > pi/4, so all of them reach the reduction).
     [Theory]
-    [MemberData(nameof(S1Exponents))]
+    [InlineData(0)]
+    [InlineData(64)]
+    [InlineData(111)]
+    [InlineData(112)]
+    [InlineData(113)]
+    [InlineData(128)]
+    [InlineData(200)]
+    [InlineData(300)]
+    [InlineData(350)]
+    [InlineData(380)]
+    [InlineData(381)]
+    [InlineData(382)]
     public void S1AgainstTableIsWithinOneUlp(int e)
     {
         var rng = new Random(e);
@@ -131,16 +134,20 @@ public class OnTheFlyReductionTests
     // Slice path (e >= 383) vs table: one ulp
     // ------------------------------------------------------------------
 
-    public static IEnumerable<object[]> SliceExponents()
-    {
-        foreach (int e in new[] { 383, 384, 400, 500, 700, 1000, 1500, 2000, 3000, 5000, 8000, 12000, 16383 })
-        {
-            yield return new object[] { e };
-        }
-    }
-
     [Theory]
-    [MemberData(nameof(SliceExponents))]
+    [InlineData(383)]
+    [InlineData(384)]
+    [InlineData(400)]
+    [InlineData(500)]
+    [InlineData(700)]
+    [InlineData(1000)]
+    [InlineData(1500)]
+    [InlineData(2000)]
+    [InlineData(3000)]
+    [InlineData(5000)]
+    [InlineData(8000)]
+    [InlineData(12000)]
+    [InlineData(16383)]
     public void SliceAgainstTableIsWithinOneUlp(int e)
     {
         var rng = new Random(e);

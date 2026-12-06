@@ -106,20 +106,15 @@ public class TwoOverPiGeneratorTests
     // documented domain is 0 <= e <= 16383; lock the whole domain against the table.
     // The table-derived window is the low 704 bits of (2/pi) * 2^(e + 514), delta-aligned
     // exactly as the generator does (and truncated to 704 bits, mirroring the 11-word slice).
-    public static IEnumerable<object[]> SmallExponents()
-    {
-        yield return new object[] { 0 };
-        yield return new object[] { 1 };
-        yield return new object[] { 100 };
-        yield return new object[] { 113 };
-        yield return new object[] { 189 };
-        yield return new object[] { 190 };
-        yield return new object[] { 300 };
-        yield return new object[] { 382 };
-    }
-
     [Theory]
-    [MemberData(nameof(SmallExponents))]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(100)]
+    [InlineData(113)]
+    [InlineData(189)]
+    [InlineData(190)]
+    [InlineData(300)]
+    [InlineData(382)]
     public void GenerateSlice_SmallExponents_MatchTableDerivedWindow(int e)
     {
         TwoOverPiSlice gen = TwoOverPiGenerator.GenerateSlice(e);
