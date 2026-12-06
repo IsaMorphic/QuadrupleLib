@@ -22,17 +22,17 @@ namespace QuadrupleLib.Utilities
 {
     public struct UInt256 : IEquatable<UInt256>, IComparable<UInt256>, IComparable
     {
-        private static readonly UInt256 _zero = new();
-        public static UInt256 Zero => _zero;
+        // Fieldless on purpose: ILGPU v2.0's transpiler corrupts static fields of structs
+        // containing UInt128 (the compiler-intrinsic type exposes no reflection-visible
+        // fields, so the field lowers to an empty struct). The .NET framework's own
+        // UInt128.Zero/One properties use this same fieldless shape.
+        public static UInt256 Zero => new();
 
-        private static readonly UInt256 _one = new(UInt128.One, UInt128.Zero);
-        public static UInt256 One => _one;
+        public static UInt256 One => new(UInt128.One, UInt128.Zero);
 
-        private static readonly UInt256 _minValue = _zero;
-        public static UInt256 MinValue => _minValue;
+        public static UInt256 MinValue => new();
 
-        private static readonly UInt256 _maxValue = ~_zero;
-        public static UInt256 MaxValue => _maxValue;
+        public static UInt256 MaxValue => ~Zero;
 
         public readonly UInt128 _lo;
         public readonly UInt128 _hi;

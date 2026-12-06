@@ -21,6 +21,14 @@ using QuadrupleLib.Utilities;
 
 namespace QuadrupleLib.Accelerators;
 
+/// <summary>
+/// Reference accelerator for the on-the-fly (table-free) trigonometric reduction. The test
+/// suite uses it to exercise that engine end to end; it is not the default accelerator
+/// (<see cref="DefaultAccelerator"/> is the CPU default and keeps the table path). Its
+/// radian functions take the table-free route the tests target: it implements
+/// <c>IAccelerator&lt;T&gt;.UsesOnTheFlyReduction</c> as true and draws its slices
+/// from the generator.
+/// </summary>
 public sealed class SoftwareAccelerator :
     BaseAccelerator<SoftwareAccelerator>,
     IAccelerator<SoftwareAccelerator>
@@ -62,5 +70,17 @@ public sealed class SoftwareAccelerator :
     static Float128<SoftwareAccelerator> IAccelerator<SoftwareAccelerator>.GetPow10(int n)
     {
         return Float128<SoftwareAccelerator>.Pow(10, n);
+    }
+
+    // The software accelerator is the reference for the on-the-fly engine: it derives
+    // the 2/pi constant from the generator rather than reading a baked-in table.
+    static bool IAccelerator<SoftwareAccelerator>.UsesOnTheFlyReduction()
+    {
+        return true;
+    }
+
+    static TwoOverPiSlice IAccelerator<SoftwareAccelerator>.GetTwoOverPiSlice(int e)
+    {
+        return TwoOverPiGenerator.GenerateSlice(e);
     }
 }
