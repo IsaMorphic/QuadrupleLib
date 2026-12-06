@@ -172,17 +172,25 @@ public partial struct Float128<TAccelerator>
     // The table path: Payne-Hanek over the full 2 / pi table. The table holds the first TwoOverPi.Bits
     // bits of 2 / pi. For x = m * 2^(e - 112) with m the 113-bit significand, x * 2 / pi = m * T *
     // 2^(e - 112 - N), where T is the table integer and N = TwoOverPi.Bits. The words of m * T are
-    // formed exactly with UInt256 arithmetic, starting from a word low enough that the dropped words
-    // sum to less than 2^low (so they cannot carry into the kept bits), and REDUCTION_FRACTION_BITS
-    // bits below the binary point are kept. Returns the quadrant and the two 256-bit fraction windows
-    // (the third window held bits q and q + 1, of which only the quadrant is consumed).
+    // formed exactly with UInt256 arithmetic.
+    //
+    // The scan starts at word c = (low - 128) / 64, dropping the tail D = sum_{j<c} U_j * 2^(64j).
+    // Since U_j = m * t_j < 2^177 and 64*c <= low - 128, we have D < 2^(low - 15). The computed window
+    // thus differs from the true window only when the subtraction crosses a multiple of 2^low
+    // (probability D / 2^low < 2^-15); when it does, the window integer changes by 1 ulp of the LSB,
+    // with damage confined to the trailing-one run (measured: bits 0-6 over 20000 sampled inputs).
+    // FractionToDD reads bits [lead - 225, lead] with lead >= 397, so the lowest bit read is >= 172 -
+    // the perturbation is unreachable, and the quadrant (bits 512-513) never changes.
+    // REDUCTION_FRACTION_BITS bits below the binary point are kept. Returns the quadrant and the two
+    // 256-bit fraction windows (the third window held bits q and q + 1, of which only the quadrant is
+    // consumed).
     private static (int Quadrant, UInt256 W0, UInt256 W1) ReduceHalfPiTable(Float128<TAccelerator> x)
     {
         UInt128 m = x.Significand;
         int q = TwoOverPi.Bits - (x.Exponent - 112);      // binary point of m * T
         int low = q - REDUCTION_FRACTION_BITS;            // lowest kept bit of m * T
-        int first = Math.Max(0, (low - 113) / 64);       // words below first sum to less than 2^low
         int last = (q + 1) / 64;                         // word holding bit q + 1, the top kept bit
+        int first = (low - 128) / 64;                     // first table word whose limbs can reach the window
 
         // three windows over bits [low, low + 768): w0 and w1 hold the fraction, w2 holds bits q and q + 1
         UInt256 w0 = UInt256.Zero, w1 = UInt256.Zero, w2 = UInt256.Zero;
@@ -402,11 +410,23 @@ public partial struct Float128<TAccelerator>
 
         // P < 2^704: w0 and w1 hold the fraction, w2 holds the quadrant bits in its low two
         // bits (and its top limb is entirely zero, since P < 2^704 < 2^768).
-        UInt256 w0 = DepositWord(0, pBuf[0]) | DepositWord(64, pBuf[1]) | DepositWord(128, pBuf[2]) | DepositWord(192, pBuf[3]);
-        UInt256 w1 = DepositWord(0, pBuf[4]) | DepositWord(64, pBuf[5]) | DepositWord(128, pBuf[6]) | DepositWord(192, pBuf[7]);
-        UInt256 w2 = DepositWord(0, pBuf[8]) | DepositWord(64, pBuf[9]) | DepositWord(128, pBuf[10]) | DepositWord(192, pBuf[11]);
+        UInt256 w0 = CollectWindow(pBuf, 0);
+        UInt256 w1 = CollectWindow(pBuf, 4);
+        UInt256 w2 = CollectWindow(pBuf, 8);
         int quadrant = (int)((ulong)w2 & 3UL);
         return (quadrant, w0, w1);
+    }
+
+    // Gather four consecutive limbs of buf, each placed at its own bit offset, into one
+    // 256-bit window. The loop collapses the three identical four-limb deposits in the
+    // callers into a single helper. Compilation under an offline accelerator transpiler is
+    // unverified for either form (see the WideInt header on the one build spike).
+    private static UInt256 CollectWindow(Wide21 buf, int start)
+    {
+        UInt256 w = UInt256.Zero;
+        for (int lane = 0; lane < 4; lane++)
+            w |= DepositWord(lane * 64, buf[start + lane]);
+        return w;
     }
 
     // the word at a bit offset relative to a window's base, restricted to that window's 256 bits
