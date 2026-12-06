@@ -94,26 +94,20 @@ namespace QuadrupleLib.Accelerators
             }
             else
             {
-                BigMul256 _df;
                 ulong factor = (1UL << 32) / ((uint)(y >> (32 * (m - 1))) + 1UL);
 
-                _df = BigMul256.Multiply2x2<TAccelerator>(y, factor);
-                UInt128 divisor = _df._0 | ((UInt128)_df._1 << 64);
+                UInt128 divisor = (UInt128)WideInt.Mul128x128Routed<TAccelerator>(y, factor);
                 uint d1 = (uint)(divisor >> (32 * (m - 1)));
 
                 // x * factor can need 288 bits. The low 256 bits are in dividend and the
                 // 289th-to-288th digit is in carry. Here dividend is the low 256 bits and
                 // carry is bits 256..287 of the scaled dividend.
                 UInt256 xLow = x & ((UInt256.One << 224) - 1);
-                BigMul256 _lowProd = BigMul256.Multiply4x1<TAccelerator>(xLow, factor);
-                UInt256 lowProd = _lowProd._0 | ((UInt256)_lowProd._1 << 64) |
-                    ((UInt256)_lowProd._2 << 128) | ((UInt256)_lowProd._3 << 192);
+                UInt256 lowProd = WideInt.Mul256x64Routed<TAccelerator>(xLow, factor);
                 ulong highProd = (ulong)(x >> 224) * factor;
                 ulong carry = (ulong)(((UInt128)highProd + (UInt128)(lowProd >> 224)) >> 32);
 
-                _df = BigMul256.Multiply4x1<TAccelerator>(x, factor);
-                UInt256 dividend = _df._0 | ((UInt256)_df._1 << 64) |
-                    ((UInt256)_df._2 << 128) | ((UInt256)_df._3 << 192);
+                UInt256 dividend = WideInt.Mul256x64Routed<TAccelerator>(x, factor);
                 n = carry != 0 ? 9 : 8 - (int)UInt256.LeadingZeroCount(dividend) / 32;
 
                 UInt256 quotient = 0;
@@ -122,16 +116,14 @@ namespace QuadrupleLib.Accelerators
                     ulong r2 = Window(dividend, carry, 32 * (k + m - 2));
                     ulong qt = r2 / d1;
 
-                    BigMul256 _dq = BigMul256.Multiply2x2<TAccelerator>(divisor, qt);
-                    UInt256 dq = _dq._0 | ((UInt256)_dq._1 << 64) | ((UInt256)_dq._2 << 128);
+                    UInt256 dq = WideInt.Mul128x128Routed<TAccelerator>(divisor, qt);
                     // dq << 32(k-1) as a 288-bit value: dqLow (bits 0..255) and dqHigh (bits 256..287)
                     int shift = 32 * (k - 1);
                     UInt256 dqLow = dq << shift;
                     ulong dqHigh = shift == 0 ? 0 : (ulong)(dq >> (256 - shift));
                     while (carry < dqHigh || (carry == dqHigh && dividend < dqLow))
                     {
-                        _dq = BigMul256.Multiply2x2<TAccelerator>(divisor, --qt);
-                        dq = _dq._0 | ((UInt256)_dq._1 << 64) | ((UInt256)_dq._2 << 128);
+                        dq = WideInt.Mul128x128Routed<TAccelerator>(divisor, --qt);
                         dqLow = dq << shift;
                         dqHigh = shift == 0 ? 0 : (ulong)(dq >> (256 - shift));
                     }

@@ -198,9 +198,7 @@ public partial struct Float128<TAccelerator>
         for (int k = first; k <= last; k++)
         {
             ulong t = k < TwoOverPi.Words.Length ? TwoOverPi.Words[k] : 0UL;
-            BigMul256 product = BigMul256.Multiply2x2<TAccelerator>(m, t);
-            UInt256 value = ((UInt256)(((UInt128)product._3 << 64) | product._2) << 128)
-                | (UInt256)(((UInt128)product._1 << 64) | product._0);
+            UInt256 value = WideInt.Mul128x128Routed<TAccelerator>(m, t);
             value += carry;
             ulong word = (ulong)value;
             carry = (UInt128)(value >> 64);
@@ -267,23 +265,23 @@ public partial struct Float128<TAccelerator>
         // A_int = m * C, accumulated as the eight chunk products m * c_i at bit offsets 113 * i
         // (c_7 holds the top 105 bits of C).
         Wide33 aBuf = default;
-        BigMul256 p;
-        WideInt.Mul128x128(m, new UInt128(c_0_lo, c_0_hi), out p);
-        WideInt.AddShifted(ref aBuf, 0, p._0, p._1, p._2, p._3);
-        WideInt.Mul128x128(m, new UInt128(c_1_lo, c_1_hi), out p);
-        WideInt.AddShifted(ref aBuf, 113, p._0, p._1, p._2, p._3);
-        WideInt.Mul128x128(m, new UInt128(c_2_lo, c_2_hi), out p);
-        WideInt.AddShifted(ref aBuf, 226, p._0, p._1, p._2, p._3);
-        WideInt.Mul128x128(m, new UInt128(c_3_lo, c_3_hi), out p);
-        WideInt.AddShifted(ref aBuf, 339, p._0, p._1, p._2, p._3);
-        WideInt.Mul128x128(m, new UInt128(c_4_lo, c_4_hi), out p);
-        WideInt.AddShifted(ref aBuf, 452, p._0, p._1, p._2, p._3);
-        WideInt.Mul128x128(m, new UInt128(c_5_lo, c_5_hi), out p);
-        WideInt.AddShifted(ref aBuf, 565, p._0, p._1, p._2, p._3);
-        WideInt.Mul128x128(m, new UInt128(c_6_lo, c_6_hi), out p);
-        WideInt.AddShifted(ref aBuf, 678, p._0, p._1, p._2, p._3);
-        WideInt.Mul128x128(m, new UInt128(c_7_lo, c_7_hi), out p);
-        WideInt.AddShifted(ref aBuf, 791, p._0, p._1, p._2, p._3);
+        UInt256 p;
+        p = WideInt.Mul128x128(m, new UInt128(c_0_lo, c_0_hi));
+        WideInt.AddShifted(ref aBuf, 0, (ulong)p, (ulong)(p >> 64), (ulong)(p >> 128), (ulong)(p >> 192));
+        p = WideInt.Mul128x128(m, new UInt128(c_1_lo, c_1_hi));
+        WideInt.AddShifted(ref aBuf, 113, (ulong)p, (ulong)(p >> 64), (ulong)(p >> 128), (ulong)(p >> 192));
+        p = WideInt.Mul128x128(m, new UInt128(c_2_lo, c_2_hi));
+        WideInt.AddShifted(ref aBuf, 226, (ulong)p, (ulong)(p >> 64), (ulong)(p >> 128), (ulong)(p >> 192));
+        p = WideInt.Mul128x128(m, new UInt128(c_3_lo, c_3_hi));
+        WideInt.AddShifted(ref aBuf, 339, (ulong)p, (ulong)(p >> 64), (ulong)(p >> 128), (ulong)(p >> 192));
+        p = WideInt.Mul128x128(m, new UInt128(c_4_lo, c_4_hi));
+        WideInt.AddShifted(ref aBuf, 452, (ulong)p, (ulong)(p >> 64), (ulong)(p >> 128), (ulong)(p >> 192));
+        p = WideInt.Mul128x128(m, new UInt128(c_5_lo, c_5_hi));
+        WideInt.AddShifted(ref aBuf, 565, (ulong)p, (ulong)(p >> 64), (ulong)(p >> 128), (ulong)(p >> 192));
+        p = WideInt.Mul128x128(m, new UInt128(c_6_lo, c_6_hi));
+        WideInt.AddShifted(ref aBuf, 678, (ulong)p, (ulong)(p >> 64), (ulong)(p >> 128), (ulong)(p >> 192));
+        p = WideInt.Mul128x128(m, new UInt128(c_7_lo, c_7_hi));
+        WideInt.AddShifted(ref aBuf, 791, (ulong)p, (ulong)(p >> 64), (ulong)(p >> 128), (ulong)(p >> 192));
 
         // n = round(A_int * 2^(e - 1008)): add the half-ulp, then truncate. The half-ulp bit must
         // not leak into F, so the unmodified A_int is kept aside for the subtraction below.

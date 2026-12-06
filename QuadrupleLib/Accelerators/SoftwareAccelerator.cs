@@ -39,11 +39,7 @@ public sealed class SoftwareAccelerator :
 
     static ulong IAccelerator<SoftwareAccelerator>.BigMul(ulong a, ulong b, out ulong low)
     {
-        BigMul128 prod = BigMul128.Multiply(a, b);
-        (low, ulong high) = (
-            prod._0 | ((ulong)prod._1 << 32),
-            prod._2 | ((ulong)prod._3 << 32)
-            );
+        WideInt.Mul64x64(a, b, out low, out ulong high);
         return high;
     }
 
