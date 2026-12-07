@@ -23,7 +23,7 @@ namespace QuadrupleLib.Utilities
     /// <summary>
     /// Unsigned 256-bit integer held as four flat 64-bit words, little-endian: word <c>i</c>
     /// holds bit range [64i, 64(i+1)); <c>L000</c> is the least-significant word. The flat
-    /// layout plus the internal ref indexer is the shape assumed by the ILGPU-oriented code,
+    /// layout plus the internal word indexer is the shape assumed by the ILGPU-oriented code,
     /// mirroring the limb-struct convention (<see cref="TwoOverPiSlice"/>). Although the word
     /// fields are publicly writable, instances are expected to be treated immutably: mutating a
     /// field in place after insertion into a hash-based collection invalidates the collection's
@@ -37,23 +37,11 @@ namespace QuadrupleLib.Utilities
         public ulong L003;
 
         /// <summary>
-        /// Limb <paramref name="i"/> (little-endian), as a writable reference into the flat
-        /// storage, for in-assembly callers. The index is bounds-checked (throws
-        /// <see cref="IndexOutOfRangeException"/> outside the 4 limbs) so a mistyped width
-        /// fails loudly instead of silently addressing adjacent memory.
+        /// Limb <paramref name="i"/> (little-endian) as a word value, for in-assembly callers.
+        /// Delegates to <see cref="WordAt"/>, so an index outside the 4 limbs reads as zero.
+        /// The indexer is read-only; mutation happens through the public word fields.
         /// </summary>
-        internal ref ulong this[int i]
-        {
-            get
-            {
-                if ((uint)i >= 4)
-                    throw new IndexOutOfRangeException();
-                fixed (ulong* p = &L000)
-                {
-                    return ref *(p + i);
-                }
-            }
-        }
+        internal ulong this[int i] => WordAt(this, i);
 
         public static UInt256 Zero => new();
 

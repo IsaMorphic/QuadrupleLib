@@ -177,15 +177,19 @@ namespace QuadrupleLib.Tests.Utilities
         }
 
         [Fact]
-        public void LimbIndexerThrowsOnOutOfRangeIndex()
+        public void LimbIndexerReadsWordsAndZeroesOutOfRange()
         {
-            UInt256 n = new UInt128(0x0123456789ABCDEFUL, 0xFEDCBA9876543210UL);
-            Assert.Throws<IndexOutOfRangeException>(() => n[4] = 1UL);
-            Assert.Throws<IndexOutOfRangeException>(() => n[-1] = 1UL);
-            n[0] = 5UL;
-            Assert.Equal(5UL, n[0]);
-            n[3] = 6UL;
-            Assert.Equal(6UL, n[3]);
+            UInt256 n = default;
+            n.L000 = 0xFEDCBA9876543210UL;
+            n.L001 = 0x0123456789ABCDEFUL;
+            n.L002 = 0x1111111111111111UL;
+            n.L003 = 0x2222222222222222UL;
+            Assert.Equal(0xFEDCBA9876543210UL, n[0]);
+            Assert.Equal(0x0123456789ABCDEFUL, n[1]);
+            Assert.Equal(0x1111111111111111UL, n[2]);
+            Assert.Equal(0x2222222222222222UL, n[3]);
+            Assert.Equal(0UL, n[4]);
+            Assert.Equal(0UL, n[-1]);
         }
 
         [Theory]

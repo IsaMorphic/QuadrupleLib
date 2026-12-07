@@ -152,7 +152,7 @@ nearest, ties to even.
 The two-lane representation is gone: `UInt256` formerly stored two `readonly`
 `UInt128` lanes, `_lo` and `_hi`; it now stores four flat 64-bit words, `L000`
 through `L003` (least-significant first), as freely assignable public fields,
-together with an internal `ref ulong` indexer for in-assembly word access.
+together with an internal word indexer for in-assembly access.
 Consumers that read the retired `_lo`/`_hi` lanes migrate to the conversion
 lattice: `(UInt128)n` yields the low 128 bits and `(UInt128)(n >> 128)` the
 high 128 bits, each a direct word compose with no allocation. Instances are
