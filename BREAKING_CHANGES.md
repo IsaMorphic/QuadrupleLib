@@ -147,6 +147,17 @@ nearest, ties to even.
 | Operation | Input | Before | After |
 |-----------|-------|--------|-------|
 | explicit conversion from `BigInteger` | `2^128 ≤ n < 2^256` | `OverflowException` | the exact value |
+| shift operators (`>>`, `<<`) | negative shift count | unguarded: the count entered the two-lane computation directly, and the runtime masks the shift distance by the operand width — e.g. `((UInt256)1UL) >> -128` returned `1` (−128 acting as 0) | `Zero`: the operators guard `amt < 0` and return zero |
+
+The two-lane representation is gone: `UInt256` formerly stored two `readonly`
+`UInt128` lanes, `_lo` and `_hi`; it now stores four flat 64-bit words, `L000`
+through `L003` (least-significant first), as freely assignable public fields,
+together with an internal `ref ulong` indexer for in-assembly word access.
+Consumers that read the retired `_lo`/`_hi` lanes migrate to the conversion
+lattice: `(UInt128)n` yields the low 128 bits and `(UInt128)(n >> 128)` the
+high 128 bits, each a direct word compose with no allocation. Instances are
+expected to be treated immutably: mutating a word field in place after
+insertion into a hash-based collection invalidates the collection's invariants.
 
 ### Byte layout (`IFloatingPoint<T>`)
 

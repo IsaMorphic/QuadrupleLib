@@ -138,6 +138,11 @@ namespace QuadrupleLib.Tests.Utilities
 
         private static BigInteger Pow2(int bits) => BigInteger.One << bits;
 
+        // Builds an operand from an explicit little-endian word list. Spelled out
+        // rather than leaning on the framework constructor, whose two-ulong overload
+        // orders arguments (high, low) — the opposite of this file's convention.
+        private static UInt128 Pair(ulong lo, ulong hi) => (UInt128)lo | ((UInt128)hi << 64);
+
         // Shared operand fixtures for the 128x128 oracle tests: the same five
         // corner pairs feed both the plain and the routed path, so a divergence
         // between the two multiplications can never hide in a fixture mismatch.
@@ -146,12 +151,9 @@ namespace QuadrupleLib.Tests.Utilities
             (UInt128.Zero, UInt128.Zero),
             (UInt128.One, UInt128.MaxValue),
             (UInt128.MaxValue, UInt128.MaxValue),
-            (new UInt128(1UL, 1UL), new UInt128(1UL, 1UL)),
-            (new UInt128(ulong.MaxValue, 0UL), new UInt128(1UL, 1UL)),
+            (Pair(1UL, 1UL), Pair(1UL, 1UL)),           // (2^64+1)^2
+            (Pair(ulong.MaxValue, 0UL), Pair(1UL, 1UL)), // (2^64-1) x (2^64+1) = 2^128-1
         };
-
-        private static BigInteger Expand(UInt128 x)
-            => ((BigInteger)(ulong)(x >> 64) << 64) | (BigInteger)(ulong)x;
 
         // ------------------------------------------------------------------
         // Scalar helpers
@@ -244,13 +246,13 @@ namespace QuadrupleLib.Tests.Utilities
                 UInt128 a = new(Limb(rng), Limb(rng));
                 UInt128 b = new(Limb(rng), Limb(rng));
                 UInt256 p = WideInt.Mul128x128(a, b);
-                Assert.Equal(Expand(a) * Expand(b), (BigInteger)p);
+                Assert.Equal((BigInteger)a * (BigInteger)b, (BigInteger)p);
             }
 
             foreach ((UInt128 a, UInt128 b) in MultiplicationEdgePairs)
             {
                 UInt256 p = WideInt.Mul128x128(a, b);
-                Assert.Equal(Expand(a) * Expand(b), (BigInteger)p);
+                Assert.Equal((BigInteger)a * (BigInteger)b, (BigInteger)p);
             }
         }
 
@@ -268,14 +270,18 @@ namespace QuadrupleLib.Tests.Utilities
                 UInt128 b = new(Limb(rng), Limb(rng));
                 UInt256 plain = WideInt.Mul128x128(a, b);
                 UInt256 routed = WideInt.Mul128x128Routed<SoftwareAccelerator>(a, b);
-                Assert.Equal(Expand(a) * Expand(b), (BigInteger)routed);
+                UInt256 routedDefault = WideInt.Mul128x128Routed<DefaultAccelerator>(a, b);
+                Assert.Equal((BigInteger)a * (BigInteger)b, (BigInteger)routed);
                 Assert.Equal((BigInteger)plain, (BigInteger)routed);
+                Assert.Equal((BigInteger)routed, (BigInteger)routedDefault);
             }
 
             foreach ((UInt128 a, UInt128 b) in MultiplicationEdgePairs)
             {
                 UInt256 routed = WideInt.Mul128x128Routed<SoftwareAccelerator>(a, b);
-                Assert.Equal(Expand(a) * Expand(b), (BigInteger)routed);
+                UInt256 routedDefault = WideInt.Mul128x128Routed<DefaultAccelerator>(a, b);
+                Assert.Equal((BigInteger)a * (BigInteger)b, (BigInteger)routed);
+                Assert.Equal((BigInteger)a * (BigInteger)b, (BigInteger)routedDefault);
             }
         }
 
@@ -299,27 +305,29 @@ namespace QuadrupleLib.Tests.Utilities
                 ulong b = Limb(rng);
                 UInt256 a = (UInt256)a0 | ((UInt256)a1 << 64) | ((UInt256)a2 << 128) | ((UInt256)a3 << 192);
                 UInt256 p = WideInt.Mul256x64Routed<SoftwareAccelerator>(a, b);
+                UInt256 pDefault = WideInt.Mul256x64Routed<DefaultAccelerator>(a, b);
                 BigInteger ea = (BigInteger)a0 | ((BigInteger)a1 << 64) | ((BigInteger)a2 << 128) | ((BigInteger)a3 << 192);
                 Assert.Equal((ea * b) % modulus, (BigInteger)p);
+                Assert.Equal((ea * b) % modulus, (BigInteger)pDefault);
             }
 
-            (UInt256, ulong)[] edges =
+            (ulong, ulong, ulong, ulong, ulong)[] edges =
             {
-                (UInt256.Zero, 0UL),                                                // zero times zero
-                ((UInt256)UInt128.One, ulong.MaxValue),                            // one times maximal multiplier
-                ((UInt256)UInt128.MaxValue, 1UL),                                  // maximal 128-bit multiplicand
-                ((UInt256)UInt128.MaxValue << 128 | (UInt256)UInt128.MaxValue, 2UL), // maximal 256-bit multiplicand, doubling
-                ((UInt256)Pow2(255), 3UL),                                          // smallest multiplicand forcing a wrap
-                ((UInt256)UInt128.One, 1UL << 63),                                 // sign-position regime under a signed-long mapping
+                (0UL, 0UL, 0UL, 0UL, 0UL),                                              // zero times zero
+                (1UL, 0UL, 0UL, 0UL, ulong.MaxValue),                                   // one times maximal multiplier
+                (ulong.MaxValue, ulong.MaxValue, 0UL, 0UL, 1UL),                        // maximal 128-bit multiplicand
+                (ulong.MaxValue, ulong.MaxValue, ulong.MaxValue, ulong.MaxValue, 2UL),    // maximal 256-bit multiplicand, doubling
+                (0UL, 0UL, 0UL, 1UL << 63, 3UL),                                        // smallest multiplicand forcing a wrap
+                (1UL, 0UL, 0UL, 0UL, 1UL << 63),                                        // sign-position regime under a signed-long mapping
             };
-            foreach ((UInt256 a, ulong b) in edges)
+            foreach ((ulong a0, ulong a1, ulong a2, ulong a3, ulong b) in edges)
             {
+                UInt256 a = (UInt256)a0 | ((UInt256)a1 << 64) | ((UInt256)a2 << 128) | ((UInt256)a3 << 192);
                 UInt256 p = WideInt.Mul256x64Routed<SoftwareAccelerator>(a, b);
-                BigInteger ea = (BigInteger)(ulong)a
-                    | ((BigInteger)(ulong)(a >> 64) << 64)
-                    | ((BigInteger)(ulong)(a >> 128) << 128)
-                    | ((BigInteger)(ulong)(a >> 192) << 192);
+                UInt256 pDefault = WideInt.Mul256x64Routed<DefaultAccelerator>(a, b);
+                BigInteger ea = (BigInteger)a0 | ((BigInteger)a1 << 64) | ((BigInteger)a2 << 128) | ((BigInteger)a3 << 192);
                 Assert.Equal((ea * b) % modulus, (BigInteger)p);
+                Assert.Equal((ea * b) % modulus, (BigInteger)pDefault);
             }
         }
 

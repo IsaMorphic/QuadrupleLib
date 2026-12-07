@@ -20,105 +20,169 @@ using System.Numerics;
 
 namespace QuadrupleLib.Utilities
 {
-    public struct UInt256 : IEquatable<UInt256>, IComparable<UInt256>, IComparable
+    /// <summary>
+    /// Unsigned 256-bit integer held as four flat 64-bit words, little-endian: word <c>i</c>
+    /// holds bit range [64i, 64(i+1)); <c>L000</c> is the least-significant word. The flat
+    /// layout plus the internal ref indexer is the shape assumed by the ILGPU-oriented code,
+    /// mirroring the limb-struct convention (<see cref="TwoOverPiSlice"/>). Although the word
+    /// fields are publicly writable, instances are expected to be treated immutably: mutating a
+    /// field in place after insertion into a hash-based collection invalidates the collection's
+    /// invariants.
+    /// </summary>
+    unsafe public struct UInt256 : IEquatable<UInt256>, IComparable<UInt256>, IComparable
     {
-        // Fieldless on purpose: ILGPU v2.0's transpiler corrupts static fields of structs
-        // containing UInt128 (the compiler-intrinsic type exposes no reflection-visible
-        // fields, so the field lowers to an empty struct). The .NET framework's own
-        // UInt128.Zero/One properties use this same fieldless shape.
+        public ulong L000;   // least-significant word (bits [0, 64))
+        public ulong L001;
+        public ulong L002;
+        public ulong L003;
+
+        /// <summary>
+        /// Limb <paramref name="i"/> (little-endian), as a writable reference into the flat
+        /// storage, for in-assembly callers. The index is bounds-checked (throws
+        /// <see cref="IndexOutOfRangeException"/> outside the 4 limbs) so a mistyped width
+        /// fails loudly instead of silently addressing adjacent memory.
+        /// </summary>
+        internal ref ulong this[int i]
+        {
+            get
+            {
+                if ((uint)i >= 4)
+                    throw new IndexOutOfRangeException();
+                fixed (ulong* p = &L000)
+                {
+                    return ref *(p + i);
+                }
+            }
+        }
+
         public static UInt256 Zero => new();
 
-        public static UInt256 One => new(UInt128.One, UInt128.Zero);
+        public static UInt256 One => new(1, 0, 0, 0);
 
         public static UInt256 MinValue => new();
 
         public static UInt256 MaxValue => ~Zero;
 
-        public readonly UInt128 _lo;
-        public readonly UInt128 _hi;
-
-        private UInt256(UInt128 lo, UInt128 hi)
+        private UInt256(ulong w0, ulong w1, ulong w2, ulong w3)
         {
-            _lo = lo;
-            _hi = hi;
+            L000 = w0;
+            L001 = w1;
+            L002 = w2;
+            L003 = w3;
+        }
+
+        private static ulong WordAt(in UInt256 n, int i)
+            => i switch { 0 => n.L000, 1 => n.L001, 2 => n.L002, 3 => n.L003, _ => 0UL };
+
+        // Word-level carry/borrow detectors. The bit-level generator/propagator identities do
+        // not transfer to whole words (they compute the carry out of bit 0, not bit 63), so
+        // detection compares the wrapped sums.
+        private static ulong CarryOut(ulong x, ulong y, ulong cin)
+        {
+            ulong s = x + y;
+            return (s < x ? 1UL : 0UL) | (s + cin < s ? 1UL : 0UL);
+        }
+
+        private static ulong BorrowOut(ulong x, ulong y, ulong bin)
+        {
+            ulong d = x - y;
+            return (x < y ? 1UL : 0UL) | (d < bin ? 1UL : 0UL);
         }
 
         public static explicit operator UInt256(BigInteger n)
         {
-            return new UInt256((UInt128)(n & UInt128.MaxValue), (UInt128)(n >> 128));
+            // Split through the existing conversion lattice: the low and high 128-bit lanes,
+            // then each lane down to its two words. Sign-folded inputs behave as before.
+            UInt128 lo = (UInt128)(n & UInt128.MaxValue);
+            UInt128 hi = (UInt128)(n >> 128);
+            return new UInt256((ulong)lo, (ulong)(lo >> 64), (ulong)hi, (ulong)(hi >> 64));
         }
 
         public static implicit operator BigInteger(UInt256 n)
         {
-            return ((BigInteger)n._hi << 128) | n._lo;
+            BigInteger v = n.L003;
+            v = (v << 64) | n.L002;
+            v = (v << 64) | n.L001;
+            v = (v << 64) | n.L000;
+            return v;
         }
 
         public static implicit operator UInt256(UInt128 n)
         {
-            return new UInt256(n, UInt128.Zero);
+            return new UInt256((ulong)n, (ulong)(n >> 64), 0, 0);
         }
 
         public static explicit operator UInt128(UInt256 n)
         {
-            return n._lo;
+            return new UInt128(n.L001, n.L000);
         }
 
         public static explicit operator UInt256(Int128 n)
         {
-            return new UInt256((UInt128)n, UInt128.Zero);
+            UInt128 u = (UInt128)n;
+            return new UInt256((ulong)u, (ulong)(u >> 64), 0, 0);
         }
 
         public static explicit operator Int128(UInt256 n)
         {
-            return (Int128)n._lo;
+            return (Int128)(UInt128)n;
         }
 
         public static implicit operator UInt256(ulong n)
         {
-            return new UInt256(n, UInt128.Zero);
+            return new UInt256(n, 0, 0, 0);
         }
 
         public static explicit operator ulong(UInt256 n)
         {
-            return (ulong)n._lo;
+            return n.L000;
         }
 
         public static explicit operator UInt256(long n)
         {
-            return new UInt256((UInt128)n, UInt128.Zero);
+            // Widen through the BCL conversion, then split into words. The split must not
+            // operate on the signed operand directly: C# masks shift distances by the operand
+            // width, so (ulong)(n >> 64) would collapse to (ulong)n.
+            UInt128 u = (UInt128)n;
+            return new UInt256((ulong)u, (ulong)(u >> 64), 0, 0);
         }
 
         public static explicit operator long(UInt256 n)
         {
-            return (long)n._lo;
+            return (long)n.L000;
         }
 
         public static implicit operator UInt256(uint n)
         {
-            return new UInt256(n, UInt128.Zero);
+            return new UInt256(n, 0, 0, 0);
         }
 
         public static explicit operator uint(UInt256 n)
         {
-            return (uint)n._lo;
+            return (uint)n.L000;
         }
 
         public static explicit operator UInt256(int n)
         {
-            return new UInt256((UInt128)n, UInt128.Zero);
+            UInt128 u = (UInt128)n;
+            return new UInt256((ulong)u, (ulong)(u >> 64), 0, 0);
         }
 
         public static explicit operator int(UInt256 n)
         {
-            return (int)n._lo;
+            return (int)n.L000;
         }
 
         public static UInt256 operator +(UInt256 a, UInt256 b)
         {
-            UInt128 lo = a._lo + b._lo;
-            UInt128 carry = lo < a._lo ? UInt128.One : UInt128.Zero;
-            UInt128 hi = a._hi + b._hi + carry;
-            return new(lo, hi);
+            ulong s0 = a.L000 + b.L000;
+            ulong c0 = CarryOut(a.L000, b.L000, 0);
+            ulong s1 = a.L001 + b.L001 + c0;
+            ulong c1 = CarryOut(a.L001, b.L001, c0);
+            ulong s2 = a.L002 + b.L002 + c1;
+            ulong c2 = CarryOut(a.L002, b.L002, c1);
+            ulong s3 = a.L003 + b.L003 + c2;
+            return new UInt256(s0, s1, s2, s3);
         }
 
         public static UInt256 operator ++(UInt256 n)
@@ -128,10 +192,14 @@ namespace QuadrupleLib.Utilities
 
         public static UInt256 operator -(UInt256 a, UInt256 b)
         {
-            UInt128 lo = a._lo - b._lo;
-            UInt128 borrow = lo > a._lo ? UInt128.One : UInt128.Zero;
-            UInt128 hi = a._hi - b._hi - borrow;
-            return new(lo, hi);
+            ulong d0 = a.L000 - b.L000;
+            ulong b0 = BorrowOut(a.L000, b.L000, 0);
+            ulong d1 = a.L001 - b.L001 - b0;
+            ulong b1 = BorrowOut(a.L001, b.L001, b0);
+            ulong d2 = a.L002 - b.L002 - b1;
+            ulong b2 = BorrowOut(a.L002, b.L002, b1);
+            ulong d3 = a.L003 - b.L003 - b2;
+            return new UInt256(d0, d1, d2, d3);
         }
 
         public static UInt256 operator --(UInt256 n)
@@ -141,67 +209,77 @@ namespace QuadrupleLib.Utilities
 
         public static UInt256 operator >>(UInt256 n, int amt)
         {
-            switch (amt)
+            if (amt == 0) return n;
+            if (amt < 0 || amt >= 256) return Zero;
+            int ws = amt >> 6;
+            int bs = amt & 63;
+            if (bs == 0)
             {
-                case 0:
-                    return n;
-                case >= 256:
-                    return Zero;
-                case >= 128:
-                    return new(n._hi >> (amt - 128), UInt128.Zero);
-                default:
-                    return new((n._lo >> amt) | ((n._hi & (UInt128.MaxValue >> (128 - amt))) << (128 - amt)), n._hi >> amt);
+                return new UInt256(WordAt(n, ws), WordAt(n, ws + 1), WordAt(n, ws + 2), WordAt(n, ws + 3));
             }
+            ulong w0 = (WordAt(n, ws) >> bs) | (WordAt(n, ws + 1) << (64 - bs));
+            ulong w1 = (WordAt(n, ws + 1) >> bs) | (WordAt(n, ws + 2) << (64 - bs));
+            ulong w2 = (WordAt(n, ws + 2) >> bs) | (WordAt(n, ws + 3) << (64 - bs));
+            ulong w3 = WordAt(n, ws + 3) >> bs;
+            return new UInt256(w0, w1, w2, w3);
         }
 
         public static UInt256 operator <<(UInt256 n, int amt)
         {
-            switch (amt)
+            if (amt == 0) return n;
+            if (amt < 0 || amt >= 256) return Zero;
+            int ws = amt >> 6;
+            int bs = amt & 63;
+            if (bs == 0)
             {
-                case 0:
-                    return n;
-                case >= 256:
-                    return Zero;
-                case >= 128:
-                    return new(UInt128.Zero, n._lo << (amt - 128));
-                default:
-                    return new(n._lo << amt, (n._hi << amt) | ((n._lo & (UInt128.MaxValue << (128 - amt))) >> (128 - amt)));
+                return new UInt256(WordAt(n, -ws), WordAt(n, 1 - ws), WordAt(n, 2 - ws), WordAt(n, 3 - ws));
             }
+            ulong w0 = (WordAt(n, -ws) << bs) | (WordAt(n, -ws - 1) >> (64 - bs));
+            ulong w1 = (WordAt(n, 1 - ws) << bs) | (WordAt(n, -ws) >> (64 - bs));
+            ulong w2 = (WordAt(n, 2 - ws) << bs) | (WordAt(n, 1 - ws) >> (64 - bs));
+            ulong w3 = (WordAt(n, 3 - ws) << bs) | (WordAt(n, 2 - ws) >> (64 - bs));
+            return new UInt256(w0, w1, w2, w3);
         }
 
         public static UInt256 operator &(UInt256 a, UInt256 b)
         {
-            return new(a._lo & b._lo, a._hi & b._hi);
+            return new UInt256(a.L000 & b.L000, a.L001 & b.L001, a.L002 & b.L002, a.L003 & b.L003);
         }
 
         public static UInt256 operator |(UInt256 a, UInt256 b)
         {
-            return new(a._lo | b._lo, a._hi | b._hi);
+            return new UInt256(a.L000 | b.L000, a.L001 | b.L001, a.L002 | b.L002, a.L003 | b.L003);
         }
 
         public static UInt256 operator ^(UInt256 a, UInt256 b)
         {
-            return new(a._lo ^ b._lo, a._hi ^ b._hi);
+            return new UInt256(a.L000 ^ b.L000, a.L001 ^ b.L001, a.L002 ^ b.L002, a.L003 ^ b.L003);
         }
 
         public static UInt256 operator ~(UInt256 n)
         {
-            return new(~n._lo, ~n._hi);
+            return new UInt256(~n.L000, ~n.L001, ~n.L002, ~n.L003);
         }
 
         public static UInt256 LeadingZeroCount(UInt256 n)
         {
-            return n._hi == 0 ? 128 + UInt128.LeadingZeroCount(n._lo) : UInt128.LeadingZeroCount(n._hi);
+            UInt128 hi = (UInt128)(n >> 128);
+            return hi == 0
+                ? 128 + UInt128.LeadingZeroCount((UInt128)n)
+                : UInt128.LeadingZeroCount(hi);
         }
 
         public static UInt256 TrailingZeroCount(UInt256 n)
         {
-            return n._lo == 0 ? 128 + UInt128.TrailingZeroCount(n._hi) : UInt128.TrailingZeroCount(n._lo);
+            UInt128 lo = (UInt128)n;
+            return lo == 0
+                ? 128 + UInt128.TrailingZeroCount((UInt128)(n >> 128))
+                : UInt128.TrailingZeroCount(lo);
         }
 
         public static UInt256 PopCount(UInt256 n)
         {
-            return UInt128.PopCount(n._lo) + (UInt256)UInt128.PopCount(n._hi);
+            return UInt128.PopCount((UInt128)n) + (UInt256)UInt128.PopCount((UInt128)(n >> 128));
         }
 
         public static UInt256 Min(UInt256 a, UInt256 b)
@@ -236,7 +314,10 @@ namespace QuadrupleLib.Utilities
 
         public int CompareTo(UInt256 other)
         {
-            return _hi == other._hi ? _lo.CompareTo(other._lo) : _hi.CompareTo(other._hi);
+            if (other.L003 != L003) return L003 < other.L003 ? -1 : 1;
+            if (other.L002 != L002) return L002 < other.L002 ? -1 : 1;
+            if (other.L001 != L001) return L001 < other.L001 ? -1 : 1;
+            return L000.CompareTo(other.L000);
         }
 
         public int CompareTo(object? obj)
@@ -262,20 +343,24 @@ namespace QuadrupleLib.Utilities
 
         public bool Equals(UInt256 other)
         {
-            return _lo.Equals(other._lo) &&
-                   _hi.Equals(other._hi);
+            return L000 == other.L000 &&
+                   L001 == other.L001 &&
+                   L002 == other.L002 &&
+                   L003 == other.L003;
         }
 
         public override int GetHashCode()
         {
-            return HashCode.Combine(_lo, _hi);
+            return HashCode.Combine(L000, L001, L002, L003);
         }
 
         public override string ToString()
         {
-            BigInteger n = _hi;
-            n = (n << 128) | _lo;
-            return n.ToString();
+            BigInteger v = L003;
+            v = (v << 64) | L002;
+            v = (v << 64) | L001;
+            v = (v << 64) | L000;
+            return v.ToString();
         }
     }
 }

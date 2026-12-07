@@ -36,7 +36,7 @@ namespace QuadrupleLib.Tests.Utilities
         public void IsAddWithCarryCorrect()
         {
             UInt256 n = UInt256.One + UInt128.MaxValue;
-            Assert.Equal((UInt128.Zero, UInt128.One), (n._lo, n._hi));
+            Assert.Equal((UInt128.Zero, UInt128.One), ((UInt128)n, (UInt128)(n >> 128)));
         }
 
         [Fact]
@@ -58,7 +58,7 @@ namespace QuadrupleLib.Tests.Utilities
         public void IsSubtractWithBorrowCorrect()
         {
             UInt256 n = UInt256.One + UInt128.MaxValue, m = n - UInt256.One;
-            Assert.Equal((UInt128.MaxValue, UInt128.Zero), (m._lo, m._hi));
+            Assert.Equal((UInt128.MaxValue, UInt128.Zero), ((UInt128)m, (UInt128)(m >> 128)));
         }
 
         [Fact]
@@ -166,6 +166,29 @@ namespace QuadrupleLib.Tests.Utilities
         }
 
         [Theory]
+        [InlineData(-1)]
+        [InlineData(-64)]
+        [InlineData(-256)]
+        public void IsNegativeShiftAmountZero(int amt)
+        {
+            UInt256 n = new UInt128(0x0123456789ABCDEFUL, 0xFEDCBA9876543210UL);
+            Assert.Equal(UInt256.Zero, n >> amt);
+            Assert.Equal(UInt256.Zero, n << amt);
+        }
+
+        [Fact]
+        public void LimbIndexerThrowsOnOutOfRangeIndex()
+        {
+            UInt256 n = new UInt128(0x0123456789ABCDEFUL, 0xFEDCBA9876543210UL);
+            Assert.Throws<IndexOutOfRangeException>(() => n[4] = 1UL);
+            Assert.Throws<IndexOutOfRangeException>(() => n[-1] = 1UL);
+            n[0] = 5UL;
+            Assert.Equal(5UL, n[0]);
+            n[3] = 6UL;
+            Assert.Equal(6UL, n[3]);
+        }
+
+        [Theory]
         [InlineData(0UL, 0UL, 0)]
         [InlineData(0UL, 1UL, -1)]
         [InlineData(0UL, 2UL, -1)]
@@ -210,8 +233,8 @@ namespace QuadrupleLib.Tests.Utilities
         {
             BigInteger n = (BigInteger.One << 128) - 1;
             UInt256 N = (UInt256)n;
-            Assert.Equal(UInt128.MaxValue, N._lo);
-            Assert.Equal(UInt128.Zero, N._hi);
+            Assert.Equal(UInt128.MaxValue, (UInt128)N);
+            Assert.Equal(UInt128.Zero, (UInt128)(N >> 128));
             Assert.Equal(n, (BigInteger)N);
         }
 
@@ -221,8 +244,8 @@ namespace QuadrupleLib.Tests.Utilities
             // 2^256 - 1 is the largest UInt256, with every bit of both halves set
             BigInteger n = (BigInteger.One << 256) - 1;
             UInt256 N = (UInt256)n;
-            Assert.Equal(UInt128.MaxValue, N._lo);
-            Assert.Equal(UInt128.MaxValue, N._hi);
+            Assert.Equal(UInt128.MaxValue, (UInt128)N);
+            Assert.Equal(UInt128.MaxValue, (UInt128)(N >> 128));
             Assert.Equal(n, (BigInteger)N);
         }
 
@@ -239,8 +262,8 @@ namespace QuadrupleLib.Tests.Utilities
         {
             Int128 n = ((Int128)0x1234567890ABCDEFUL << 64) | 0xFEDCBA0987654321UL;
             UInt256 N = (UInt256)n;
-            Assert.Equal(new UInt128(0x1234567890ABCDEFUL, 0xFEDCBA0987654321UL), N._lo);
-            Assert.Equal(UInt128.Zero, N._hi);
+            Assert.Equal(new UInt128(0x1234567890ABCDEFUL, 0xFEDCBA0987654321UL), (UInt128)N);
+            Assert.Equal(UInt128.Zero, (UInt128)(N >> 128));
             Assert.Equal(n, (Int128)N);
         }
 
@@ -249,8 +272,8 @@ namespace QuadrupleLib.Tests.Utilities
         {
             long n = long.MaxValue;
             UInt256 N = (UInt256)n;
-            Assert.Equal((UInt128)(ulong)n, N._lo);
-            Assert.Equal(UInt128.Zero, N._hi);
+            Assert.Equal((UInt128)(ulong)n, (UInt128)N);
+            Assert.Equal(UInt128.Zero, (UInt128)(N >> 128));
             Assert.Equal(n, (long)N);
         }
 
@@ -259,8 +282,8 @@ namespace QuadrupleLib.Tests.Utilities
         {
             int n = int.MaxValue;
             UInt256 N = (UInt256)n;
-            Assert.Equal((UInt128)(uint)n, N._lo);
-            Assert.Equal(UInt128.Zero, N._hi);
+            Assert.Equal((UInt128)(uint)n, (UInt128)N);
+            Assert.Equal(UInt128.Zero, (UInt128)(N >> 128));
             Assert.Equal(n, (int)N);
         }
 
@@ -277,7 +300,7 @@ namespace QuadrupleLib.Tests.Utilities
         {
             UInt256 n = UInt128.MaxValue;
             ++n;
-            Assert.Equal((UInt128.Zero, UInt128.One), (n._lo, n._hi));
+            Assert.Equal((UInt128.Zero, UInt128.One), ((UInt128)n, (UInt128)(n >> 128)));
         }
 
         [Fact]
@@ -293,7 +316,7 @@ namespace QuadrupleLib.Tests.Utilities
         {
             UInt256 n = UInt256.One << 128;
             --n;
-            Assert.Equal((UInt128.MaxValue, UInt128.Zero), (n._lo, n._hi));
+            Assert.Equal((UInt128.MaxValue, UInt128.Zero), ((UInt128)n, (UInt128)(n >> 128)));
         }
 
         [Fact]
