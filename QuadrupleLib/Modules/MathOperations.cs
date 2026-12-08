@@ -190,7 +190,7 @@ public partial struct Float128<TAccelerator>
         int q = TwoOverPi.Bits - (x.Exponent - 112);      // binary point of m * T
         int low = q - REDUCTION_FRACTION_BITS;            // lowest kept bit of m * T
         int last = (q + 1) / 64;                         // word holding bit q + 1, the top kept bit
-        int first = (low - 128) / 64;                     // first table word whose limbs can reach the window
+        int first = Math.Max(0, (low - 128) / 64);          // first table word whose limbs can reach the window
 
         // three windows over bits [low, low + 768): w0 and w1 hold the fraction, w2 holds bits q and q + 1
         UInt256 w0 = UInt256.Zero, w1 = UInt256.Zero, w2 = UInt256.Zero;
