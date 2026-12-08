@@ -38,9 +38,9 @@ public partial struct Float128<TAccelerator>
     {
         var product = MultiplyExact(left, right, out prodExponent);
 
-        // Gather the two 128-bit lanes from the flat words.
-        UInt128 loLane = new(product.L001, product.L000);
-        UInt128 hiLane = new(product.L003, product.L002);
+        // gather the two 128-bit lanes
+        UInt128 loLane = (UInt128)product;
+        UInt128 hiLane = (UInt128)(product >> 128);
         var lowBits = loLane & (UInt128.MaxValue >> 19);
         var highBits = (hiLane << 19) | (loLane >> 109);
 

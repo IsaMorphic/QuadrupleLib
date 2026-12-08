@@ -1333,6 +1333,19 @@ internal static class WideInt
             }
             srcPrev = wk;
         }
+        // Ripple the leftover carry through the words the addend never touched. A unit
+        // advancing an all-ones word wraps it to zero and carries onward, so the loop
+        // stops the instant a word absorbs the unit. The return value is the carry
+        // escaping word 32, which is exactly "a bit fell off the top of the buffer".
+        int ri = wordShift + 5;
+        while (carry != 0UL && ri < 33)
+        {
+            ulong prev = dest[ri];
+            ulong t = prev + carry;
+            dest[ri] = t;
+            carry = LtU(t, prev) ? 1UL : 0UL;
+            ri++;
+        }
         return carry != 0UL;
     }
 

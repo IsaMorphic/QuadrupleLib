@@ -24,22 +24,21 @@ namespace QuadrupleLib.Utilities
     /// Unsigned 256-bit integer held as four flat 64-bit words, little-endian: word <c>i</c>
     /// holds bit range [64i, 64(i+1)); <c>L000</c> is the least-significant word. The flat
     /// layout plus the internal word indexer is the shape assumed by the ILGPU-oriented code,
-    /// mirroring the limb-struct convention (<see cref="TwoOverPiSlice"/>). Although the word
-    /// fields are publicly writable, instances are expected to be treated immutably: mutating a
-    /// field in place after insertion into a hash-based collection invalidates the collection's
-    /// invariants.
+    /// mirroring the limb-struct convention (<see cref="TwoOverPiSlice"/>). The word fields are
+    /// readonly, set only at construction: instances are immutable, and a value placed in a
+    /// hash-based collection can never have its invariants invalidated.
     /// </summary>
-    unsafe public struct UInt256 : IEquatable<UInt256>, IComparable<UInt256>, IComparable
+    public struct UInt256 : IEquatable<UInt256>, IComparable<UInt256>, IComparable
     {
-        public ulong L000;   // least-significant word (bits [0, 64))
-        public ulong L001;
-        public ulong L002;
-        public ulong L003;
+        public readonly ulong L000;   // least-significant word (bits [0, 64))
+        public readonly ulong L001;
+        public readonly ulong L002;
+        public readonly ulong L003;
 
         /// <summary>
         /// Limb <paramref name="i"/> (little-endian) as a word value, for in-assembly callers.
         /// Delegates to <see cref="WordAt"/>, so an index outside the 4 limbs reads as zero.
-        /// The indexer is read-only; mutation happens through the public word fields.
+        /// The cost is unmeasured. The indexer is read-only; the words are readonly fields, set only at construction.
         /// </summary>
         internal ulong this[int i] => WordAt(this, i);
 

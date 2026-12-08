@@ -16,6 +16,7 @@
  *  along with QuadrupleLib.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using System.Buffers.Binary;
 using System.Numerics;
 using System.Reflection;
 using QuadrupleLib.Accelerators;
@@ -37,10 +38,16 @@ namespace QuadrupleLib.Tests.Utilities
         // Oracle plumbing
         // ------------------------------------------------------------------
 
-        // Three draws, not two: Random.Next() is non-negative, so each 32-bit half has its
-        // top bit permanently clear. Without the third draw no limb could ever set bit 63,
-        // and carry/borrow fuzzing would silently skip every wrap case.
-        private static ulong Limb(Random rng) => (uint)rng.Next() | ((ulong)rng.Next() << 32) | ((ulong)rng.Next() << 63);
+        // Eight bytes from the seeded stream, assembled little-endian: a uniform 64-bit
+        // draw with every bit position reachable. Composing from Random.Next() instead
+        // would strand bit 31 (each draw is non-negative, so its top bit is always
+        // clear), quietly narrowing every random phase below.
+        private static ulong Limb(Random rng)
+        {
+            Span<byte> b = stackalloc byte[8];
+            rng.NextBytes(b);
+            return BinaryPrimitives.ReadUInt64LittleEndian(b);
+        }
 
         private static void FillRandom(ref Wide21 a, int n, Random rng)
         {
@@ -143,16 +150,19 @@ namespace QuadrupleLib.Tests.Utilities
         // orders arguments (high, low) — the opposite of this file's convention.
         private static UInt128 Pair(ulong lo, ulong hi) => (UInt128)lo | ((UInt128)hi << 64);
 
-        // Shared operand fixtures for the 128x128 oracle tests: the same five
-        // corner pairs feed both the plain and the routed path, so a divergence
-        // between the two multiplications can never hide in a fixture mismatch.
+        // Shared operand fixtures for the 128x128 oracle tests: the same corner
+        // pairs feed both the plain and the routed path, so a divergence between
+        // the two multiplications can never hide in a fixture mismatch.
         private static readonly (UInt128, UInt128)[] MultiplicationEdgePairs =
         {
             (UInt128.Zero, UInt128.Zero),
             (UInt128.One, UInt128.MaxValue),
             (UInt128.MaxValue, UInt128.MaxValue),
-            (Pair(1UL, 1UL), Pair(1UL, 1UL)),           // (2^64+1)^2
-            (Pair(ulong.MaxValue, 0UL), Pair(1UL, 1UL)), // (2^64-1) x (2^64+1) = 2^128-1
+            (Pair(1UL, 1UL), Pair(1UL, 1UL)),            // (2^64+1)^2
+            (Pair(ulong.MaxValue, 0UL), Pair(1UL, 1UL)),  // (2^64-1) x (2^64+1) = 2^128-1
+            (Pair(0UL, ulong.MaxValue), Pair(1UL, 1UL)),  // (2^128-2^64) x (2^64+1) = 2^192-2^64
+            (Pair(0UL, 1UL), Pair(ulong.MaxValue, 0UL)),  // 2^64 x (2^64-1) = 2^128-2^64
+            (Pair(ulong.MaxValue, 0UL), Pair(0UL, 1UL)),  // mirrored: (2^64-1) x 2^64 = 2^128-2^64
         };
 
         // ------------------------------------------------------------------
@@ -252,7 +262,15 @@ namespace QuadrupleLib.Tests.Utilities
             foreach ((UInt128 a, UInt128 b) in MultiplicationEdgePairs)
             {
                 UInt256 p = WideInt.Mul128x128(a, b);
-                Assert.Equal((BigInteger)a * (BigInteger)b, (BigInteger)p);
+                BigInteger expected = (BigInteger)a * (BigInteger)b;
+                Assert.Equal(expected, (BigInteger)p);
+                // Field-layout witness: decompose the oracle product into words
+                // directly, so a transposition lying identically in the conversion
+                // operators cannot cancel on both sides of the comparison.
+                Assert.Equal(_u64Mask & expected, (BigInteger)p.L000);
+                Assert.Equal(_u64Mask & (expected >> 64), (BigInteger)p.L001);
+                Assert.Equal(_u64Mask & (expected >> 128), (BigInteger)p.L002);
+                Assert.Equal(_u64Mask & (expected >> 192), (BigInteger)p.L003);
             }
         }
 
@@ -317,8 +335,8 @@ namespace QuadrupleLib.Tests.Utilities
                 (1UL, 0UL, 0UL, 0UL, ulong.MaxValue),                                   // one times maximal multiplier
                 (ulong.MaxValue, ulong.MaxValue, 0UL, 0UL, 1UL),                        // maximal 128-bit multiplicand
                 (ulong.MaxValue, ulong.MaxValue, ulong.MaxValue, ulong.MaxValue, 2UL),    // maximal 256-bit multiplicand, doubling
-                (0UL, 0UL, 0UL, 1UL << 63, 3UL),                                        // smallest multiplicand forcing a wrap
-                (1UL, 0UL, 0UL, 0UL, 1UL << 63),                                        // sign-position regime under a signed-long mapping
+                (0UL, 0UL, 0UL, 1UL << 63, 3UL),                                        // 2^255 x 3: the product spills one bit past the buffer
+                (1UL, 0UL, 0UL, 0UL, 1UL << 63),                                        // multiplier isolated at the signed-long sign position (2^63)
             };
             foreach ((ulong a0, ulong a1, ulong a2, ulong a3, ulong b) in edges)
             {

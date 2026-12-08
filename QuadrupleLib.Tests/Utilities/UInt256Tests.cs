@@ -179,11 +179,13 @@ namespace QuadrupleLib.Tests.Utilities
         [Fact]
         public void LimbIndexerReadsWordsAndZeroesOutOfRange()
         {
-            UInt256 n = default;
-            n.L000 = 0xFEDCBA9876543210UL;
-            n.L001 = 0x0123456789ABCDEFUL;
-            n.L002 = 0x1111111111111111UL;
-            n.L003 = 0x2222222222222222UL;
+            // The words are readonly, so compose the test value through the conversion
+            // lattice: cast each 64-bit fragment before shifting, so the shift operates
+            // in UInt256 space rather than collapsing to zero in ulong space.
+            UInt256 n = ((UInt256)0x2222222222222222UL << 192)
+                       | ((UInt256)0x1111111111111111UL << 128)
+                       | ((UInt256)0x0123456789ABCDEFUL << 64)
+                       | (UInt256)0xFEDCBA9876543210UL;
             Assert.Equal(0xFEDCBA9876543210UL, n[0]);
             Assert.Equal(0x0123456789ABCDEFUL, n[1]);
             Assert.Equal(0x1111111111111111UL, n[2]);
@@ -240,6 +242,11 @@ namespace QuadrupleLib.Tests.Utilities
             Assert.Equal(UInt128.MaxValue, (UInt128)N);
             Assert.Equal(UInt128.Zero, (UInt128)(N >> 128));
             Assert.Equal(n, (BigInteger)N);
+            // Pin the field layout directly:
+            Assert.Equal(ulong.MaxValue, N.L000);
+            Assert.Equal(ulong.MaxValue, N.L001);
+            Assert.Equal(0UL, N.L002);
+            Assert.Equal(0UL, N.L003);
         }
 
         [Fact]
@@ -251,6 +258,11 @@ namespace QuadrupleLib.Tests.Utilities
             Assert.Equal(UInt128.MaxValue, (UInt128)N);
             Assert.Equal(UInt128.MaxValue, (UInt128)(N >> 128));
             Assert.Equal(n, (BigInteger)N);
+            // Pin the field layout directly:
+            Assert.Equal(ulong.MaxValue, N.L000);
+            Assert.Equal(ulong.MaxValue, N.L001);
+            Assert.Equal(ulong.MaxValue, N.L002);
+            Assert.Equal(ulong.MaxValue, N.L003);
         }
 
         [Fact]
