@@ -20,8 +20,10 @@ namespace QuadrupleLib.Utilities;
 
 /// <summary>
 /// Fixed-width little-endian wide-integer primitives for the trigonometric reduction
-/// routines (the on-the-fly 2 / pi generator and the Cody-Waite S1 stage). Plain C#
-/// with no accelerator dependency, so the same code runs on the CPU. Compilation under
+/// routines (the on-the-fly 2 / pi generator and the Cody-Waite S1 stage). The plain
+/// members are plain C# with no accelerator dependency, so the same code runs on the
+/// CPU; the <c>*Routed</c> members dispatch their partial products through the
+/// accelerator's <c>BigMul</c> intrinsic instead. Compilation under
 /// an offline accelerator transpiler is unverified: the one build spike available
 /// (ILGPU v2.0-beta1, Metal) faults in the inliner on these constant-width calls.
 ///
@@ -116,10 +118,9 @@ internal static class WideInt
 
     /// <summary>
     /// 128 x 128 -> 256-bit product (four 64x64 partials plus the cross terms).
-    /// Plain C# replacement for the accelerator-routed <c>BigMul256.Multiply2x2</c>
-    /// in kernel-reachable code.
+    /// Plain C# counterpart of the accelerator-routed <c>Mul128x128Routed</c>.
     /// </summary>
-    public static void Mul128x128(UInt128 a, UInt128 b, out BigMul256 p)
+    public static UInt256 Mul128x128(UInt128 a, UInt128 b)
     {
         ulong aLo = (ulong)a, aHi = (ulong)(a >> 64);
         ulong bLo = (ulong)b, bHi = (ulong)(b >> 64);
@@ -142,16 +143,56 @@ internal static class WideInt
         crossHi += cr0;
         ulong cr2 = LtU(crossHi, cr0) ? 1UL : 0UL;
 
-        p = new BigMul256();
-        p._0 = w0;
-        p._1 = w1 + crossLo;
-        ulong ca = LtU(p._1, w1) ? 1UL : 0UL;
-        ulong t2 = w2 + crossHi;
-        ulong cb = LtU(t2, w2) ? 1UL : 0UL;
-        t2 += ca;
-        cb += LtU(t2, ca) ? 1UL : 0UL;
-        p._2 = t2;
-        p._3 = w3 + cb + cr1 + cr2;
+        ulong w1Total = w1 + crossLo;
+        ulong ca = LtU(w1Total, w1) ? 1UL : 0UL;
+        ulong w2Total = w2 + crossHi;
+        ulong cb = LtU(w2Total, w2) ? 1UL : 0UL;
+        w2Total += ca;
+        cb += LtU(w2Total, ca) ? 1UL : 0UL;
+        ulong w3Total = w3 + cb + cr1 + cr2;
+
+        UInt128 lo = w0 | ((UInt128)w1Total << 64);
+        UInt128 hi = w2Total | ((UInt128)w3Total << 64);
+        return (UInt256)lo | ((UInt256)hi << 128);
+    }
+
+    // ------------------------------------------------------------------
+    // Accelerator-routed multiplication (dispatches through the accelerator's
+    // BigMul; the plain members above are the kernel-reachable counterparts)
+    // ------------------------------------------------------------------
+
+    /// <summary>
+    /// 128 x 64 -> 192-bit product widened to 256 bits, partial products
+    /// dispatched through the accelerator's <c>BigMul</c>.
+    /// </summary>
+    private static UInt256 Mul128x64Routed<TAccelerator>(UInt128 a, ulong b)
+        where TAccelerator : IAccelerator<TAccelerator>
+    {
+        ulong hi0 = TAccelerator.BigMul((ulong)a, b, out ulong lo0);
+        UInt128 prod = (((UInt128)TAccelerator.BigMul((ulong)(a >> 64), b, out ulong lo1) << 64) | lo1) + hi0;
+        return (UInt256)lo0 | ((UInt256)prod << 64);
+    }
+
+    /// <summary>
+    /// 128 x 128 -> 256-bit product, partial products dispatched through the
+    /// accelerator's <c>BigMul</c>.
+    /// </summary>
+    public static UInt256 Mul128x128Routed<TAccelerator>(UInt128 a, UInt128 b)
+        where TAccelerator : IAccelerator<TAccelerator>
+    {
+        return Mul128x64Routed<TAccelerator>(a, (ulong)b)
+             + (Mul128x64Routed<TAccelerator>(a, (ulong)(b >> 64)) << 64);
+    }
+
+    /// <summary>
+    /// 256 x 64 -> the low 256 bits of the 320-bit product, partial products
+    /// dispatched through the accelerator's <c>BigMul</c>.
+    /// </summary>
+    public static UInt256 Mul256x64Routed<TAccelerator>(UInt256 a, ulong b)
+        where TAccelerator : IAccelerator<TAccelerator>
+    {
+        return Mul128x64Routed<TAccelerator>((UInt128)a, b)
+             + (Mul128x64Routed<TAccelerator>((UInt128)(a >> 128), b) << 128);
     }
 
     // ------------------------------------------------------------------
@@ -821,8 +862,8 @@ internal static class WideInt
     /// limbs) and r (the remainder, &lt; d). Requires 0 &lt; d &lt; 2^31: each
     /// limb is divided in two 32-bit sub-steps, and the bound keeps every
     /// intermediate &lt; 2^63, so the plain hardware division is bit-identical
-    /// under signed or unsigned interpretation (ILGPU maps ulong to MSL's
-    /// signed long). The quotient buffer may alias the dividend (each limb is
+    /// under either signedness; no target's typing of ulong can change that. The
+    /// quotient buffer may alias the dividend (each limb is
     /// read before it is written); the dividend is never modified. If nq &gt; na
     /// the caller zeros the top quotient limbs first.
     /// </summary>
@@ -1291,6 +1332,19 @@ internal static class WideInt
                 carry |= spilled != 0UL ? 1UL : 0UL;
             }
             srcPrev = wk;
+        }
+        // Ripple the leftover carry through the words the addend never touched. A unit
+        // advancing an all-ones word wraps it to zero and carries onward, so the loop
+        // stops the instant a word absorbs the unit. The return value is the carry
+        // escaping word 32, which is exactly "a bit fell off the top of the buffer".
+        int ri = wordShift + 5;
+        while (carry != 0UL && ri < 33)
+        {
+            ulong prev = dest[ri];
+            ulong t = prev + carry;
+            dest[ri] = t;
+            carry = LtU(t, prev) ? 1UL : 0UL;
+            ri++;
         }
         return carry != 0UL;
     }

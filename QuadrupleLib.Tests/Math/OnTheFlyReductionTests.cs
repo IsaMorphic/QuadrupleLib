@@ -321,14 +321,14 @@ public class OnTheFlyReductionTests
         BigInteger c = t >> 16512;                                  // the top 896 bits of the table
         UInt128[] chunks =
         {
-            new UInt128(Float128<DefaultAccelerator>.c_0_lo, Float128<DefaultAccelerator>.c_0_hi),
-            new UInt128(Float128<DefaultAccelerator>.c_1_lo, Float128<DefaultAccelerator>.c_1_hi),
-            new UInt128(Float128<DefaultAccelerator>.c_2_lo, Float128<DefaultAccelerator>.c_2_hi),
-            new UInt128(Float128<DefaultAccelerator>.c_3_lo, Float128<DefaultAccelerator>.c_3_hi),
-            new UInt128(Float128<DefaultAccelerator>.c_4_lo, Float128<DefaultAccelerator>.c_4_hi),
-            new UInt128(Float128<DefaultAccelerator>.c_5_lo, Float128<DefaultAccelerator>.c_5_hi),
-            new UInt128(Float128<DefaultAccelerator>.c_6_lo, Float128<DefaultAccelerator>.c_6_hi),
-            new UInt128(Float128<DefaultAccelerator>.c_7_lo, Float128<DefaultAccelerator>.c_7_hi),
+            new UInt128(Float128<DefaultAccelerator>.c_0_w1, Float128<DefaultAccelerator>.c_0_w0),
+            new UInt128(Float128<DefaultAccelerator>.c_1_w1, Float128<DefaultAccelerator>.c_1_w0),
+            new UInt128(Float128<DefaultAccelerator>.c_2_w1, Float128<DefaultAccelerator>.c_2_w0),
+            new UInt128(Float128<DefaultAccelerator>.c_3_w1, Float128<DefaultAccelerator>.c_3_w0),
+            new UInt128(Float128<DefaultAccelerator>.c_4_w1, Float128<DefaultAccelerator>.c_4_w0),
+            new UInt128(Float128<DefaultAccelerator>.c_5_w1, Float128<DefaultAccelerator>.c_5_w0),
+            new UInt128(Float128<DefaultAccelerator>.c_6_w1, Float128<DefaultAccelerator>.c_6_w0),
+            new UInt128(Float128<DefaultAccelerator>.c_7_w1, Float128<DefaultAccelerator>.c_7_w0),
         };
         for (int i = 0; i < 8; i++)
         {

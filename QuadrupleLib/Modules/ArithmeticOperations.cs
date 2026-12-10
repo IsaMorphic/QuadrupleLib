@@ -31,20 +31,18 @@ public partial struct Float128<TAccelerator>
         var rightAdjust = (int)UInt128.LeadingZeroCount(right.Significand) - 15;
         prodExponent = left.Exponent - leftAdjust + right.Exponent - rightAdjust;
 
-        var bigSignificand = BigMul256.Multiply2x2<TAccelerator>(left.Significand << leftAdjust, right.Significand << rightAdjust);
-
-        var bigLo = bigSignificand._0 | ((UInt128)bigSignificand._1 << 64);
-        var bigHi = bigSignificand._2 | ((UInt128)bigSignificand._3 << 64);
-
-        return (UInt256)bigLo | ((UInt256)bigHi << 128);
+        return WideInt.Mul128x128Routed<TAccelerator>(left.Significand << leftAdjust, right.Significand << rightAdjust);
     }
 
     private static UInt128 MultiplySignificands(Float128<TAccelerator> left, Float128<TAccelerator> right, out int prodExponent)
     {
         var product = MultiplyExact(left, right, out prodExponent);
 
-        var lowBits = product._lo & (UInt128.MaxValue >> 19);
-        var highBits = (product._hi << 19) | (product._lo >> 109);
+        // gather the two 128-bit lanes
+        UInt128 loLane = (UInt128)product;
+        UInt128 hiLane = (UInt128)(product >> 128);
+        var lowBits = loLane & (UInt128.MaxValue >> 19);
+        var highBits = (hiLane << 19) | (loLane >> 109);
 
         if ((highBits >> 3) == 0)
         {

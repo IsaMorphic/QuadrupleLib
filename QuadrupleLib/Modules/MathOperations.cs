@@ -130,11 +130,11 @@ public partial struct Float128<TAccelerator>
     private const int REDUCTION_FRACTION_BITS = 512;
 
     // Reduces x by pi / 2 for |x| >= pi / 4 (the only range SinCosReduced feeds it). Three strategies,
-    // selected per accelerator: the table path (Payne-Hanek over the full 2 / pi table, byte-identical
-    // to the pre-issue CPU behavior), the S1 Cody-Waite stage (table-free, for e < 383), and the slice
-    // path (Payne-Hanek over an on-the-fly generated 11-word slice, for e >= 383). All three return
-    // quadrant = round(x * 2 / pi) mod 4 and remainder = x - quadrant * pi / 2 as a double-double,
-    // |remainder| <= pi / 4. Single return by convention.
+    // selected per accelerator: the table path (Payne-Hanek over the full 2 / pi table, whose window start
+    // is tighter than the historical one, so a negligible fraction of results move), the S1 Cody-Waite stage
+    // (table-free, for e < 383), and the slice path (Payne-Hanek over an on-the-fly generated 11-word slice,
+    // for e >= 383). All three return quadrant = round(x * 2 / pi) mod 4 and remainder = x - quadrant * pi / 2
+    // as a double-double, |remainder| <= pi / 4. Single return by convention.
     private static (int Quadrant, (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) Remainder) ReduceHalfPi(Float128<TAccelerator> x)
     {
         int quadrant;
@@ -148,8 +148,8 @@ public partial struct Float128<TAccelerator>
         {
             // e < 383 (|x| < 2^383): the S1 error |x| * 2^-895 * (pi/2) stays below 2^-510, so the
             // reduced argument matches the table path to within one ulp; above that the S1 error
-            // would grow past the budget, so the slice path takes over (its cost grows with e,
-            // unlike S1's). An adjacent-quadrant disagreement would need x * 2/pi to lie within their
+            // would grow past the budget, so the slice path takes over (an unmeasured estimate:
+            // its cost grows with e, unlike S1's). An adjacent-quadrant disagreement would need x * 2/pi to lie within their
             // combined error of a half-integer. Such a zone is at most 2^-514.7 tall, while
             // consecutive float128 arguments at a fixed exponent are spaced ~(2/pi) * 2^(e - 112)
             // apart, so the zone is about 2^784 times thinner than the grid that has to miss it.
@@ -178,7 +178,7 @@ public partial struct Float128<TAccelerator>
     // Since U_j = m * t_j < 2^177 and 64*c <= low - 128, we have D < 2^(low - 15). The computed window
     // thus differs from the true window only when the subtraction crosses a multiple of 2^low
     // (probability D / 2^low < 2^-15); when it does, the window integer changes by 1 ulp of the LSB,
-    // with damage confined to the trailing-one run (measured: bits 0-6 over 20000 sampled inputs).
+    // with damage confined to the trailing-one run.
     // FractionToDD reads bits [lead - 225, lead] with lead >= 397, so the lowest bit read is >= 172 -
     // the perturbation is unreachable, and the quadrant (bits 512-513) never changes.
     // REDUCTION_FRACTION_BITS bits below the binary point are kept. Returns the quadrant and the two
@@ -190,7 +190,7 @@ public partial struct Float128<TAccelerator>
         int q = TwoOverPi.Bits - (x.Exponent - 112);      // binary point of m * T
         int low = q - REDUCTION_FRACTION_BITS;            // lowest kept bit of m * T
         int last = (q + 1) / 64;                         // word holding bit q + 1, the top kept bit
-        int first = (low - 128) / 64;                     // first table word whose limbs can reach the window
+        int first = Math.Max(0, (low - 128) / 64);          // first table word whose limbs can reach the window
 
         // three windows over bits [low, low + 768): w0 and w1 hold the fraction, w2 holds bits q and q + 1
         UInt256 w0 = UInt256.Zero, w1 = UInt256.Zero, w2 = UInt256.Zero;
@@ -198,9 +198,7 @@ public partial struct Float128<TAccelerator>
         for (int k = first; k <= last; k++)
         {
             ulong t = k < TwoOverPi.Words.Length ? TwoOverPi.Words[k] : 0UL;
-            BigMul256 product = BigMul256.Multiply2x2<TAccelerator>(m, t);
-            UInt256 value = ((UInt256)(((UInt128)product._3 << 64) | product._2) << 128)
-                | (UInt256)(((UInt128)product._1 << 64) | product._0);
+            UInt256 value = WideInt.Mul128x128Routed<TAccelerator>(m, t);
             value += carry;
             ulong word = (ulong)value;
             carry = (UInt128)(value >> 64);
@@ -265,25 +263,28 @@ public partial struct Float128<TAccelerator>
         UInt128 m = x.Significand;
 
         // A_int = m * C, accumulated as the eight chunk products m * c_i at bit offsets 113 * i
-        // (c_7 holds the top 105 bits of C).
+        // (c_7 holds the top 105 bits of C). The products stay on the plain scalar path: the only
+        // accelerator that enables on-the-fly reduction has a scalar BigMul, so routing would add
+        // a dispatch layer with nothing underneath. The table path above routes because the default
+        // accelerator's BigMul delegates to Math.BigMul.
         Wide33 aBuf = default;
-        BigMul256 p;
-        WideInt.Mul128x128(m, new UInt128(c_0_lo, c_0_hi), out p);
-        WideInt.AddShifted(ref aBuf, 0, p._0, p._1, p._2, p._3);
-        WideInt.Mul128x128(m, new UInt128(c_1_lo, c_1_hi), out p);
-        WideInt.AddShifted(ref aBuf, 113, p._0, p._1, p._2, p._3);
-        WideInt.Mul128x128(m, new UInt128(c_2_lo, c_2_hi), out p);
-        WideInt.AddShifted(ref aBuf, 226, p._0, p._1, p._2, p._3);
-        WideInt.Mul128x128(m, new UInt128(c_3_lo, c_3_hi), out p);
-        WideInt.AddShifted(ref aBuf, 339, p._0, p._1, p._2, p._3);
-        WideInt.Mul128x128(m, new UInt128(c_4_lo, c_4_hi), out p);
-        WideInt.AddShifted(ref aBuf, 452, p._0, p._1, p._2, p._3);
-        WideInt.Mul128x128(m, new UInt128(c_5_lo, c_5_hi), out p);
-        WideInt.AddShifted(ref aBuf, 565, p._0, p._1, p._2, p._3);
-        WideInt.Mul128x128(m, new UInt128(c_6_lo, c_6_hi), out p);
-        WideInt.AddShifted(ref aBuf, 678, p._0, p._1, p._2, p._3);
-        WideInt.Mul128x128(m, new UInt128(c_7_lo, c_7_hi), out p);
-        WideInt.AddShifted(ref aBuf, 791, p._0, p._1, p._2, p._3);
+        UInt256 p;
+        p = WideInt.Mul128x128(m, new UInt128(c_0_w1, c_0_w0));
+        WideInt.AddShifted(ref aBuf, 0, p[0], p[1], p[2], p[3]);
+        p = WideInt.Mul128x128(m, new UInt128(c_1_w1, c_1_w0));
+        WideInt.AddShifted(ref aBuf, 113, p[0], p[1], p[2], p[3]);
+        p = WideInt.Mul128x128(m, new UInt128(c_2_w1, c_2_w0));
+        WideInt.AddShifted(ref aBuf, 226, p[0], p[1], p[2], p[3]);
+        p = WideInt.Mul128x128(m, new UInt128(c_3_w1, c_3_w0));
+        WideInt.AddShifted(ref aBuf, 339, p[0], p[1], p[2], p[3]);
+        p = WideInt.Mul128x128(m, new UInt128(c_4_w1, c_4_w0));
+        WideInt.AddShifted(ref aBuf, 452, p[0], p[1], p[2], p[3]);
+        p = WideInt.Mul128x128(m, new UInt128(c_5_w1, c_5_w0));
+        WideInt.AddShifted(ref aBuf, 565, p[0], p[1], p[2], p[3]);
+        p = WideInt.Mul128x128(m, new UInt128(c_6_w1, c_6_w0));
+        WideInt.AddShifted(ref aBuf, 678, p[0], p[1], p[2], p[3]);
+        p = WideInt.Mul128x128(m, new UInt128(c_7_w1, c_7_w0));
+        WideInt.AddShifted(ref aBuf, 791, p[0], p[1], p[2], p[3]);
 
         // n = round(A_int * 2^(e - 1008)): add the half-ulp, then truncate. The half-ulp bit must
         // not leak into F, so the unmodified A_int is kept aside for the subtraction below.
@@ -333,30 +334,34 @@ public partial struct Float128<TAccelerator>
     // S1 Cody-Waite constants, derived from the 2 / pi table (TwoOverPi.Words): C = T >> 16512 (the
     // top 896 bits of T = floor((2/pi) * 2^17408)), chunked little-endian into
     // c_i = (C >> 113*i) & (2^113 - 1) (c_7 holds the top 105 bits); sum c_i * 2^(113*i) == C.
-    // K = round((pi/2) * 2^226) = round(pi * 2^225), little-endian limbs; it equals the _piHi/_piLo
-    // double-double scaled to an integer (both identities are asserted in the unit test).
+    // Each chunk splits into words c_i_w0 (least significant) and c_i_w1 (most significant),
+    // matching the L000-first convention. K = round((pi/2) * 2^226) = round(pi * 2^225),
+    // little-endian limbs; it equals the _piHi/_piLo double-double scaled to an integer
+    // (both identities are asserted in the unit test).
     //
     // Stored as static readonly ulong pairs and reconstructed at the use site, not as static
-    // UInt128 fields: ILGPU v2.0's transpiler corrupts static fields of structs containing UInt128
-    // (the compiler-intrinsic type exposes no reflection-visible fields, so the field lowers to an
-    // empty struct), and a static array is heap-backed, which kernels cannot hold. The ulong pairs
-    // and the runtime construction are both ILGPU-safe shapes.
-    internal static readonly ulong c_0_lo = 0x0001118B5A0A6D1FUL;
-    internal static readonly ulong c_0_hi = 0x6D367ECF27CB09B7UL;
-    internal static readonly ulong c_1_lo = 0x0001DEFC941D8FFCUL;
-    internal static readonly ulong c_1_hi = 0x4BFFEF02CC07F797UL;
-    internal static readonly ulong c_2_lo = 0x0001DF904E64758EUL;
-    internal static readonly ulong c_2_hi = 0x60D4CE7D272117E2UL;
-    internal static readonly ulong c_3_lo = 0x0001DD1046BEA5D7UL;
-    internal static readonly ulong c_3_hi = 0x68909D338E04D68BUL;
-    internal static readonly ulong c_4_lo = 0x000092EEA09D1921UL;
-    internal static readonly ulong c_4_hi = 0xCFE1DEB1CB129A73UL;
-    internal static readonly ulong c_5_lo = 0x00015EF5DE2B0DB9UL;
-    internal static readonly ulong c_5_hi = 0x2371D2126E970032UL;
-    internal static readonly ulong c_6_lo = 0x0000D377036D8A56UL;
-    internal static readonly ulong c_6_hi = 0x64F10E4107F9458EUL;
-    internal static readonly ulong c_7_lo = 0x00000145F306DC9CUL;
-    internal static readonly ulong c_7_hi = 0x882A53F84EAFA3EAUL;
+    // UInt128 fields. A static array is heap-backed, which a kernel cannot hold. A static field whose
+    // type embeds a UInt128 offers no easier route: System.UInt128 exposes no public fields — its only
+    // two, _lower and _upper, are private (confirmed on .NET 10) — so any transpiler rebuilding the
+    // value by walking public fields would find nothing. Neither route was exercised here: the one
+    // build spike available (ILGPU v2.0-beta1, Metal) faults in the inliner before reaching this code,
+    // so the ulong pairs are chosen to sidestep both shapes rather than because a fault was measured.
+    internal static readonly ulong c_0_w1 = 0x0001118B5A0A6D1FUL;
+    internal static readonly ulong c_0_w0 = 0x6D367ECF27CB09B7UL;
+    internal static readonly ulong c_1_w1 = 0x0001DEFC941D8FFCUL;
+    internal static readonly ulong c_1_w0 = 0x4BFFEF02CC07F797UL;
+    internal static readonly ulong c_2_w1 = 0x0001DF904E64758EUL;
+    internal static readonly ulong c_2_w0 = 0x60D4CE7D272117E2UL;
+    internal static readonly ulong c_3_w1 = 0x0001DD1046BEA5D7UL;
+    internal static readonly ulong c_3_w0 = 0x68909D338E04D68BUL;
+    internal static readonly ulong c_4_w1 = 0x000092EEA09D1921UL;
+    internal static readonly ulong c_4_w0 = 0xCFE1DEB1CB129A73UL;
+    internal static readonly ulong c_5_w1 = 0x00015EF5DE2B0DB9UL;
+    internal static readonly ulong c_5_w0 = 0x2371D2126E970032UL;
+    internal static readonly ulong c_6_w1 = 0x0000D377036D8A56UL;
+    internal static readonly ulong c_6_w0 = 0x64F10E4107F9458EUL;
+    internal static readonly ulong c_7_w1 = 0x00000145F306DC9CUL;
+    internal static readonly ulong c_7_w0 = 0x882A53F84EAFA3EAUL;
     internal static readonly ulong K0 = 0x533E63A0105DF532UL;
     internal static readonly ulong K1 = 0x06E0E68948127044UL;
     internal static readonly ulong K2 = 0x0B4611A62633145CUL;

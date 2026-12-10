@@ -34,7 +34,7 @@ public partial struct Float128<TAccelerator>
     // 1/ln 10 = Hi + Lo, relative error below 2^-228 against a 110-digit reference. Used by Log10.
     private static readonly Float128<TAccelerator> _invLn10Hi = new(new UInt128(0x3FFDBCB7B1526E50UL, 0xE32A6AB7555F5A68UL));
     private static readonly Float128<TAccelerator> _invLn10Lo = new(new UInt128(0xBF8B1E6E08E5CFEDUL, 0xD1B2EFEE2E0695D8UL));
-    // pi = Hi + Lo, relative error below 2^-229 against a 110-digit reference. Used by DDAtan, Atan2, PiTimes, and SinCosPi. Hi is pi rounded to binary128.
+    // pi = Hi + Lo, relative error below 2^-229 against a 110-digit reference. Used by DDAtan, Atan2, PiTimes, SinCosPi, and FinishReduction. Hi is pi rounded to binary128.
     private static readonly Float128<TAccelerator> _piHi = new(new UInt128(0x4000921FB54442D1UL, 0x8469898CC51701B8UL));
     private static readonly Float128<TAccelerator> _piLo = new(new UInt128(0x3F8DCD129024E088UL, 0xA67CC74020BBEA64UL));
 
