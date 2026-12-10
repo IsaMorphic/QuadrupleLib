@@ -340,10 +340,12 @@ public partial struct Float128<TAccelerator>
     // (both identities are asserted in the unit test).
     //
     // Stored as static readonly ulong pairs and reconstructed at the use site, not as static
-    // UInt128 fields: ILGPU v2.0's transpiler corrupts static fields of structs containing UInt128
-    // (the compiler-intrinsic type exposes no reflection-visible fields, so the field lowers to an
-    // empty struct), and a static array is heap-backed, which kernels cannot hold. The ulong pairs
-    // and the runtime construction are both ILGPU-safe shapes.
+    // UInt128 fields. A static array is heap-backed, which a kernel cannot hold. A static field whose
+    // type embeds a UInt128 offers no easier route: System.UInt128 exposes no public fields — its only
+    // two, _lower and _upper, are private (confirmed on .NET 10) — so any transpiler rebuilding the
+    // value by walking public fields would find nothing. Neither route was exercised here: the one
+    // build spike available (ILGPU v2.0-beta1, Metal) faults in the inliner before reaching this code,
+    // so the ulong pairs are chosen to sidestep both shapes rather than because a fault was measured.
     internal static readonly ulong c_0_w1 = 0x0001118B5A0A6D1FUL;
     internal static readonly ulong c_0_w0 = 0x6D367ECF27CB09B7UL;
     internal static readonly ulong c_1_w1 = 0x0001DEFC941D8FFCUL;

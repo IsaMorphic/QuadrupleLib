@@ -862,8 +862,8 @@ internal static class WideInt
     /// limbs) and r (the remainder, &lt; d). Requires 0 &lt; d &lt; 2^31: each
     /// limb is divided in two 32-bit sub-steps, and the bound keeps every
     /// intermediate &lt; 2^63, so the plain hardware division is bit-identical
-    /// under signed or unsigned interpretation (ILGPU maps ulong to MSL's
-    /// signed long). The quotient buffer may alias the dividend (each limb is
+    /// under either signedness; no target's typing of ulong can change that. The
+    /// quotient buffer may alias the dividend (each limb is
     /// read before it is written); the dividend is never modified. If nq &gt; na
     /// the caller zeros the top quotient limbs first.
     /// </summary>
