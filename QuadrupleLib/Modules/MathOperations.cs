@@ -130,11 +130,11 @@ public partial struct Float128<TAccelerator>
     private const int REDUCTION_FRACTION_BITS = 512;
 
     // Reduces x by pi / 2 for |x| >= pi / 4 (the only range SinCosReduced feeds it). Three strategies,
-    // selected per accelerator: the table path (Payne-Hanek over the full 2 / pi table, byte-identical
-    // to the pre-issue CPU behavior), the S1 Cody-Waite stage (table-free, for e < 383), and the slice
-    // path (Payne-Hanek over an on-the-fly generated 11-word slice, for e >= 383). All three return
-    // quadrant = round(x * 2 / pi) mod 4 and remainder = x - quadrant * pi / 2 as a double-double,
-    // |remainder| <= pi / 4. Single return by convention.
+    // selected per accelerator: the table path (Payne-Hanek over the full 2 / pi table, whose window start
+    // is tighter than the historical one, so a negligible fraction of results move), the S1 Cody-Waite stage
+    // (table-free, for e < 383), and the slice path (Payne-Hanek over an on-the-fly generated 11-word slice,
+    // for e >= 383). All three return quadrant = round(x * 2 / pi) mod 4 and remainder = x - quadrant * pi / 2
+    // as a double-double, |remainder| <= pi / 4. Single return by convention.
     private static (int Quadrant, (Float128<TAccelerator> Hi, Float128<TAccelerator> Lo) Remainder) ReduceHalfPi(Float128<TAccelerator> x)
     {
         int quadrant;

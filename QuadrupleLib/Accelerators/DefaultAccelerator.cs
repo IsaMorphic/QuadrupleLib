@@ -120,16 +120,16 @@ public sealed class DefaultAccelerator :
         return Pow10Table[n];
     }
 
-    // The CPU path keeps the constant table: it is byte-identical to the
-    // pre-issue behavior and avoids the on-the-fly cost for large arguments.
+    // The CPU path keeps the constant table, avoiding the on-the-fly generation
+    // cost for large arguments. Its window start is tighter than the historical
+    // one, so a negligible fraction of results move; ReduceHalfPiTable bounds it.
     static bool IAccelerator<DefaultAccelerator>.UsesOnTheFlyReduction()
     {
         return false;
     }
 
     // Unreachable in production: UsesOnTheFlyReduction is false, so the dispatch
-    // always takes the table path above. Kept as a test-only seam so tests can
-    // compare the table-derived slice against the on-the-fly generator's.
+    // always takes the table path above, and the library never invokes this member.
     static TwoOverPiSlice IAccelerator<DefaultAccelerator>.GetTwoOverPiSlice(int e)
     {
         // Table word (first + i) is the delta-aligned slice word i (see
