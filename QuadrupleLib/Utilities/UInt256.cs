@@ -23,10 +23,11 @@ namespace QuadrupleLib.Utilities
     /// <summary>
     /// Unsigned 256-bit integer held as four flat 64-bit words, little-endian: word <c>i</c>
     /// holds bit range [64i, 64(i+1)); <c>L000</c> is the least-significant word. The flat
-    /// layout plus the internal word indexer is the shape assumed by the ILGPU-oriented code,
-    /// mirroring the limb-struct convention (<see cref="TwoOverPiSlice"/>). The word fields are
-    /// readonly, set only at construction: instances are immutable, and a value placed in a
-    /// hash-based collection can never have its invariants invalidated.
+    /// layout is the shape assumed by the ILGPU-oriented code, but the accessor differs from the
+    /// limb structs': those hand out a <c>ref</c> to the backing field, so callers read and write
+    /// through it, whereas this type is immutable and exposes a read-only value indexer.
+    /// The word fields are readonly, set only at construction: instances are immutable, and a
+    /// value placed in a hash-based collection can never have its invariants invalidated.
     /// </summary>
     public struct UInt256 : IEquatable<UInt256>, IComparable<UInt256>, IComparable
     {
@@ -37,8 +38,11 @@ namespace QuadrupleLib.Utilities
 
         /// <summary>
         /// Limb <paramref name="i"/> (little-endian) as a word value, for in-assembly callers.
-        /// Delegates to <see cref="WordAt"/>, so an index outside the 4 limbs reads as zero.
-        /// The cost is unmeasured. The indexer is read-only; the words are readonly fields, set only at construction.
+        /// An index outside the 4 limbs reads as zero, which the shift operators rely on:
+        /// <c>&gt;&gt;</c> addresses words <c>ws</c>..<c>ws+3</c> and <c>&lt;&lt;</c> addresses
+        /// <c>-ws-1</c>..<c>3-ws</c>, each expecting the bits beyond the register to read as zero.
+        /// The limb structs take the opposite stance and throw, since their callers guard the index
+        /// beforehand and an out-of-range read there means a mistyped width.
         /// </summary>
         internal ulong this[int i] => WordAt(this, i);
 
@@ -58,7 +62,7 @@ namespace QuadrupleLib.Utilities
             L003 = w3;
         }
 
-        private static ulong WordAt(in UInt256 n, int i)
+        private static ulong WordAt(UInt256 n, int i)
             => i switch { 0 => n.L000, 1 => n.L001, 2 => n.L002, 3 => n.L003, _ => 0UL };
 
         // Word-level carry/borrow detectors. The bit-level generator/propagator identities do
