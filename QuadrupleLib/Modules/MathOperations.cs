@@ -178,7 +178,7 @@ public partial struct Float128<TAccelerator>
     // Since U_j = m * t_j < 2^177 and 64*c <= low - 128, we have D < 2^(low - 15). The computed window
     // thus differs from the true window only when the subtraction crosses a multiple of 2^low
     // (probability D / 2^low < 2^-15); when it does, the window integer changes by 1 ulp of the LSB,
-    // with damage confined to the trailing-one run (measured: bits 0-6 over 20000 sampled inputs).
+    // with damage confined to the trailing-one run.
     // FractionToDD reads bits [lead - 225, lead] with lead >= 397, so the lowest bit read is >= 172 -
     // the perturbation is unreachable, and the quadrant (bits 512-513) never changes.
     // REDUCTION_FRACTION_BITS bits below the binary point are kept. Returns the quadrant and the two

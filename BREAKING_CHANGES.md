@@ -251,7 +251,7 @@ CPU path, or an equivalent on-the-fly slice for accelerators that derive it; §7
 variants reduce `x` modulo 2 exactly. The residual is scaled by the double-double value of π/2
 (relative error below 2^-229). The results are not guaranteed to be correctly rounded. The ulp error is measured
 against independent references at a set of fixed points (including 2^112 and `|x| ≈ 2^1935`, the latter in
-`SinCosOf2To1935MatchesReference`), where it is at most 1 ulp (observed ≤ 0.5 ulp at those points); the wider
+`SinCosOf2To1935MatchesReference`), where it is at most 1 ulp; the wider
 range up to the maximum finite value is checked for finiteness and boundedness, not ulp error, by the property
 tests in `TrigonometryTests`. Every finite argument returns a finite value, except `TanPi` at odd half-integers
 (`±1/2`, `±3/2`, …), where it returns `±inf` at the pole; the 0.6.0 NaN guard for `|x|` ≥ 2^112 is removed (§2).
