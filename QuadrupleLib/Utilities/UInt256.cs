@@ -198,6 +198,12 @@ namespace QuadrupleLib.Utilities
             return n - One;
         }
 
+        /// <summary>
+        /// Logical right shift by <paramref name="amt"/> bits. An amount outside [0, 256) shifts
+        /// every bit out, so the result is <see cref="Zero"/>; the count is deliberately not masked.
+        /// The CLR masks it for <see cref="long"/> only because the hardware stores the count in six
+        /// bits, which would make <c>x &gt;&gt; 64</c> equal <c>x</c> — wrong for a 256-bit integer.
+        /// </summary>
         public static UInt256 operator >>(UInt256 n, int amt)
         {
             if (amt == 0) return n;
@@ -215,6 +221,14 @@ namespace QuadrupleLib.Utilities
             return new UInt256(w0, w1, w2, w3);
         }
 
+        /// <summary>
+        /// Left shift by <paramref name="amt"/> bits. An amount outside [0, 256) shifts every bit
+        /// out, so the result is <see cref="Zero"/>; the count is deliberately not masked. Window
+        /// builders rely on this: composing <c>(lo &gt;&gt; s) | (hi &lt;&lt; (256 - s))</c> evaluates
+        /// <c>hi &lt;&lt; 256</c> when <c>s == 0</c>, which must vanish rather than fold back onto
+        /// <c>hi</c>. Masking the count, as the CLR does for <see cref="long"/>, would reintroduce
+        /// the upper bits into the low window.
+        /// </summary>
         public static UInt256 operator <<(UInt256 n, int amt)
         {
             if (amt == 0) return n;
