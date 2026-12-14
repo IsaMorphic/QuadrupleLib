@@ -29,7 +29,7 @@ namespace QuadrupleLib.Tests.Math;
 /// <summary>
 /// Verification of the table-free reduction (issue #215, Q4): the on-the-fly engine
 /// (S1 for e &lt; 383, generated slice above) must hold the table engine to one ulp
-/// everywhere, including the dispatch boundary where the two meet (apart from the
+/// at the sampled exponents, including the dispatch boundary where the two meet (apart from the
 /// S1 near-quadrant-boundary case noted in BREAKING_CHANGES §7, which no sampled
 /// argument reaches); the S1 constants are provenanced against the table rather
 /// than trusted; and the white-box seams (round-up tie, ProductToDD windows) are
@@ -82,7 +82,9 @@ public class OnTheFlyReductionTests
         BigInteger vb = mb * BigInteger.Pow(2, pb - m);
         BigInteger diff = BigInteger.Abs(va - vb);
         // ulp of the larger magnitude: |v| in [2^(p+112), 2^(p+113)) has ulp 2^p; expressed at
-        // the common scale m (pLarge - m >= 0, since m is the minimum of the two powers)
+        // the common scale m (pLarge - m >= 0, since m is the minimum of the two powers). For a
+        // subnormal result the mantissa sits below 2^112, so that bracket does not hold literally,
+        // but the ulp is likewise 2^p and the comparison is unaffected.
         int pLarge = BigInteger.Abs(va) >= BigInteger.Abs(vb) ? pa : pb;
         BigInteger ulp = BigInteger.Pow(2, pLarge - m);
         Assert.True(diff <= maxUlps * ulp,
@@ -100,6 +102,15 @@ public class OnTheFlyReductionTests
 
     // ------------------------------------------------------------------
     // S1 (e < 383) vs table: one ulp
+    //
+    // Engine-parity checks, not accuracy checks: both sides are library code, so
+    // agreement between them says nothing about either being correctly rounded.
+    // Independent references pin 2^382 and 2^383 at the dispatch boundary, and
+    // 2^500, 2^8000 and 2^16383 across the slice range, in this file (see
+    // SoftwarePathMatchesIndependentReferenceAcrossDispatch below), with the
+    // broader coverage (2^112, 2^1935, pi/2) in the generic
+    // TrigonometryTests_SoftwareAccelerator. Most exponents swept here carry no
+    // reference pin at all.
     // ------------------------------------------------------------------
 
     // e < 112 covers |x| < 2^112 (the S1 path also serves these; every value
@@ -132,6 +143,8 @@ public class OnTheFlyReductionTests
 
     // ------------------------------------------------------------------
     // Slice path (e >= 383) vs table: one ulp
+    //
+    // Engine parity, as above: library against library, not against a reference.
     // ------------------------------------------------------------------
 
     [Theory]
@@ -163,7 +176,10 @@ public class OnTheFlyReductionTests
 
     // ------------------------------------------------------------------
     // Dispatch boundary: the S1/slice crossover at |x| = 2^383 must not introduce
-    // a discontinuity (the bug class this design uniquely brings)
+    // a discontinuity (the bug class this design uniquely brings). Parity, not
+    // accuracy, and it cannot exclude the ambiguous zone: MathOperations.cs records
+    // that random significands almost certainly never land inside a zone that thin,
+    // so the analytic argument there is what the claim actually rests on.
     // ------------------------------------------------------------------
 
     [Fact]

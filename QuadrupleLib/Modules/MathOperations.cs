@@ -146,13 +146,19 @@ public partial struct Float128<TAccelerator>
         }
         else
         {
-            // e < 383 (|x| < 2^383): the S1 error |x| * 2^-895 * (pi/2) stays below 2^-510, so the
+            // e < 383 (|x| < 2^383): the S1 error |x| * delta * (pi/2) stays below 2^-512, so the
             // reduced argument matches the table path to within one ulp; above that the S1 error
             // would grow past the budget, so the slice path takes over (an unmeasured estimate:
-            // its cost grows with e, unlike S1's). An adjacent-quadrant disagreement would need x * 2/pi to lie within their
-            // combined error of a half-integer. Such a zone is at most 2^-514.7 tall, while
-            // consecutive float128 arguments at a fixed exponent are spaced ~(2/pi) * 2^(e - 112)
-            // apart, so the zone is about 2^784 times thinner than the grid that has to miss it.
+            // its cost grows with e, unlike S1's). Delta is the truncation gap defined at
+            // ReduceHalfPiS1 below: bounded by 2^-896 by the truncation alone, and measured at
+            // 2^-897.69 from the table's own residue. That error is an error in the remainder, in
+            // units of x. The quadrant question is a different quantity in different units: an
+            // adjacent-quadrant disagreement would need x * 2/pi to lie within x * delta of a
+            // half-integer, a distance in units of x * 2/pi. Such a zone is at most 2^383 * delta
+            // tall -- 2^-514.7 at the measured delta -- while consecutive arguments at a fixed
+            // exponent map to points spaced (2/pi) * 2^(e - 112) apart in those same units, so the
+            // grid is at least 2^784 times coarser than the zone. The ratio reduces to
+            // (2/pi) * 2^-113 / delta, so it does not depend on e.
             // Sampling cannot settle this either way: DispatchBoundaryIsContinuous draws random
             // significands, which almost certainly never land inside a zone that thin.
             int e = x.Exponent;
@@ -244,7 +250,12 @@ public partial struct Float128<TAccelerator>
 
     // S1 Cody-Waite stage: the table-free reduction for e < 383 (|x| < 2^383).
     //
-    // C = T >> 16512 is the top 896 bits of the table (C * 2^-896 = 2/pi - delta, |delta| < 2^-895).
+    // C = T >> 16512 is the top 896 bits of the table, so C = floor((2/pi) * 2^896) and
+    // C * 2^-896 = 2/pi - delta with 0 < delta < 2^-896: C undershoots 2/pi, so delta is positive
+    // and the bars are unnecessary. Delta is an ABSOLUTE gap -- it is subtracted from 2/pi, which
+    // lies in [1/2, 1) -- so the relative gap is delta * (pi/2). Measuring the discarded residue
+    // gives delta * 2^896 = (T mod 2^16512) / 2^16512 = 0.30966..., hence delta = 2^-897.69
+    // absolutely and 2^-897.04 relatively.
     // For x = m * 2^(e - 112):
     //   A_int = m * C                     (<= 2^1009, 16 limbs)
     //   n     = (A_int + 2^(1007 - e)) >> (1008 - e) = round(x * 2/pi - x * delta)
