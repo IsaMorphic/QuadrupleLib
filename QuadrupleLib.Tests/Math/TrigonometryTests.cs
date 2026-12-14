@@ -1873,8 +1873,10 @@ namespace QuadrupleLib.Tests.Math
             (Float128<TAccelerator> sin, Float128<TAccelerator> cos) = Float128<TAccelerator>.SinCos(x);
             Float128<TAccelerator> sum = sin * sin + cos * cos;
 
-            // sin^2 + cos^2 = 1. Each of sin and cos is within 1 ulp, and the two squarings and the add each round
-            // once, so the deviation from 1 is a handful of ulps of 1 (about 2^-110); 1E-30 is orders wider.
+            // sin^2 + cos^2 = 1. The two squarings and the add each round once, so the deviation from 1 is a
+            // handful of ulps of 1 (about 2^-110); 1E-30 is orders wider. Deliberately does not assume sin and cos
+            // are each within 1 ulp of the true value: that would be an accuracy claim, and this test compares the
+            // two engines' identities, not either against a reference.
             AssertX.RelativelyEqual(Float128<TAccelerator>.One, sum, Float128<TAccelerator>.Parse("1E-30"));
         }
 
